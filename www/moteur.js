@@ -113,19 +113,31 @@ const STY = {
     road: { 20: ['#ff9b63', '#d75f27'], 21: ['#ffb07c', '#dc7a44'], 22: ['#ffd3b2', '#e2a27a'], 23: ['#fff3e3', '#d9c4aa'], 24: ['#ffffff', '#d3cdc3'], 25: ['#ffffff', '#d7d1c7'], 26: ['#ffffff', '#ddd8cf'], 27: ['#e6dfcf', null], 28: ['#e3ded5', null] },
     txt: '#4e5661', halo: '#ffffff', place: '#262b31', route: '#ff6b35', routeC: '#b8440f', done: '#a3a9b1' }
 };
+STY.sat = { bg: '#1c2024', bld: '#0000', bldS: '#0000', rail: '#ffffff55', 10: '#0000', 11: '#0000',
+  road: { 20: ['#f7c35fdd', null], 21: ['#f7d27fcc', null], 22: ['#ffffffcc', null], 23: ['#ffffffb8', null], 24: ['#ffffffa8', null], 25: ['#ffffff90', null], 26: ['#ffffff70', null], 27: ['#ffffff50', null], 28: ['#ffffff45', null] },
+  txt: '#ffffff', halo: '#000000b0', place: '#ffffff', route: '#ff6b35', routeC: '#7a2a08', done: '#c9cdd3' };
+/* photos aériennes officielles (en ligne) : SPW Wallonie et Digitaal Vlaanderen (Flandre + Bruxelles) */
+const FLAM = new Set(['bruxelles', 'brabant-flamand', 'anvers', 'limbourg', 'flandre-orientale', 'flandre-occidentale']);
+const SAT_O = 20037508.342789244;
+function satUrl(src, z, x, y, png) {
+  if (src === 'vl') return `https://geo.api.vlaanderen.be/OMWRGBMRVL/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=omwrgbmrvl&STYLE=&FORMAT=image/png&TILEMATRIXSET=GoogleMapsVL&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}`;
+  const m = 2 * SAT_O / 2 ** z, x0 = -SAT_O + x * m, y1 = SAT_O - y * m;
+  return `https://geoservices.wallonie.be/arcgis/rest/services/IMAGERIE/ORTHO_LAST/MapServer/export?bbox=${x0.toFixed(2)},${(y1 - m).toFixed(2)},${(x0 + m).toFixed(2)},${y1.toFixed(2)}&bboxSR=3857&imageSR=3857&size=256,256&format=${png ? 'png32&transparent=true' : 'jpg'}&f=image`;
+}
 const RW = { 20: 13, 21: 12, 22: 11, 23: 10, 24: 9, 25: 7, 26: 4, 27: 2.5, 28: 1.6 };
 const RMIN = { 20: 1.7, 21: 1.4, 22: 1.2, 23: 1, 24: .8, 25: .6, 26: .5, 27: .6, 28: .6 };
 const RZ = { 20: 0, 21: 0, 22: 0, 23: 9.5, 24: 10.5, 25: 12.5, 26: 14.3, 27: 14.3, 28: 15.3 };
 const PLACE_Z = [7, 9.5, 11, 11.3, 13, 13.8, 14.2];
 const PLACE_F = [17, 15, 13.5, 13, 12, 11.5, 11];
 
+const z0ok = z => z >= 8;
 /* ---------------- la carte ---------------- */
 class Carte {
   constructor(canvas) {
     this.cv = canvas; this.ctx = canvas.getContext('2d');
     this.cx = lon2u(4.444); this.cy = lat2v(50.411); this.z = 13; this.rot = 0;
     this.anchor = [0.5, 0.5]; this.style = 'nuit';
-    this.tiles = new Map(); this.btiles = new Map(); this.overview = null;
+    this.tiles = new Map(); this.btiles = new Map(); this.overview = null; this.sat = false; this.imgs = new Map();
     this.route = null; this.pins = []; this.me = null; this.onPin = null; this.onMove = null;
     this.dirty = true; this.anim = null; this.tw = {}; this.ptr = new Map(); this.lastTap = 0;
     this._resize(); addEventListener('resize', () => this._resize());
@@ -186,13 +198,52 @@ class Carte {
       .catch(() => setTimeout(() => store.delete(key), 3000));
     return null;
   }
+  _img(src, z, x, y, png) { // une photo aérienne (chargée en fond, gardée en mémoire)
+    const k = src + z + '/' + x + '/' + y + (png ? 'p' : '');
+    let im = this.imgs.get(k);
+    if (im) { this.imgs.delete(k); this.imgs.set(k, im); return im.ok ? im : null; }
+    if (this.imgs.size > 400) { let n = 0; for (const q of this.imgs.keys()) { this.imgs.delete(q); if (++n >= 100) break; } }
+    im = new Image(); im.decoding = 'async';
+    im.onload = () => { im.ok = true; this.redraw(); }; im.onerror = () => { im.bad = true; };
+    im.src = satUrl(src, z, x, y, png); this.imgs.set(k, im);
+    return null;
+  }
+  _sources(x, y, T) { // Wallonie, Flandre/Bruxelles, ou les deux sur la frontière linguistique
+    let w = false, f = false;
+    for (const [a, b] of [[.1, .1], [.9, .1], [.1, .9], [.9, .9], [.5, .5]]) {
+      const r = regionAt((x + a) * T, (y + b) * T); if (!r) continue; if (FLAM.has(r)) f = true; else w = true;
+    }
+    return [w, f];
+  }
+  _drawSat() {
+    const ctx = this.ctx, s = this.s, ax = this.W * this.anchor[0], ay = this.H * this.anchor[1];
+    const zr = Math.max(8, Math.min(19, Math.round(this.z + Math.log2(Math.min(2, this.dpr)) - .25)));
+    const T = WORLD / 2 ** zr, R = Math.hypot(Math.max(ax, this.W - ax), Math.max(ay, this.H - ay)) / s;
+    let shown = 0;
+    for (let x = Math.floor((this.cx - R) / T); x <= Math.floor((this.cx + R) / T); x++)
+      for (let y = Math.floor((this.cy - R) / T); y <= Math.floor((this.cy + R) / T); y++) {
+        const [w, f] = META ? this._sources(x, y, T) : [true, false];
+        if (!w && !f) continue;
+        const both = w && f;
+        for (const src of (w ? ['wa'] : []).concat(f ? ['vl'] : [])) {
+          let im = this._img(src, zr, x, y, both && src === 'wa');
+          if (im) { ctx.setTransform(...this._mat(x * T, y * T)); ctx.drawImage(im, 0, 0, T, T); shown++; continue; }
+          for (let d = 1; d <= 4 && zr - d >= 8; d++) { // en attendant : la photo moins détaillée, agrandie
+            const px = x >> d, py = y >> d, k = src + (zr - d) + '/' + px + '/' + py + (both && src === 'wa' ? 'p' : ''), p = this.imgs.get(k);
+            if (p && p.ok) { const n = 2 ** d, sw = 256 / n; ctx.setTransform(...this._mat(x * T, y * T)); ctx.drawImage(p, (x - px * n) * sw, (y - py * n) * sw, sw, sw, 0, 0, T, T); break; }
+          }
+        }
+      }
+    return shown;
+  }
   _mat(ox, oy) {
     const s = this.s, k = s * this.dpr, c = Math.cos(this.rot), n = Math.sin(this.rot), dx = (ox - this.cx) * s, dy = (oy - this.cy) * s;
     return [c * k, n * k, -n * k, c * k, (this.W * this.anchor[0] + c * dx - n * dy) * this.dpr, (this.H * this.anchor[1] + n * dx + c * dy) * this.dpr];
   }
   draw() {
-    const ctx = this.ctx, st = STY[this.style], z = this.z, s = this.s, dpr = this.dpr;
+    const ctx = this.ctx, sat = this.sat && z0ok(this.z), st = sat ? STY.sat : STY[this.style], z = this.z, s = this.s, dpr = this.dpr;
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = st.bg; ctx.fillRect(0, 0, this.cv.width, this.cv.height);
+    if (sat) this._drawSat();
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const ax = this.W * this.anchor[0], ay = this.H * this.anchor[1];
     const R = Math.hypot(Math.max(ax, this.W - ax), Math.max(ay, this.H - ay)) / s;
@@ -207,10 +258,12 @@ class Carte {
     const L = (!META || z < 12.5 || missing) && this.overview ? [this.overview, ...list] : list;
     const fill = (id, color) => { for (const t of L) { const p = t.paths[id]; if (!p) continue; ctx.setTransform(...this._mat(t.ox, t.oy)); ctx.fillStyle = color; ctx.fill(p); } };
     const stroke = (id, color, px, dash) => { for (const t of L) { const p = t.paths[id]; if (!p) continue; ctx.setTransform(...this._mat(t.ox, t.oy)); ctx.strokeStyle = color; ctx.lineWidth = px / s; ctx.setLineDash(dash ? dash.map(d => d / s) : []); ctx.stroke(p); } ctx.setLineDash([]); };
-    for (const id of [3, 4, 2, 1, 0]) fill(id, st[id]);
-    if (z >= 13.5) stroke(11, st[11], Math.max(1, 3 * 2 ** (z - 16)));
-    stroke(10, st[10], Math.max(1.3, 14 * 2 ** (z - 16)));
-    if (z >= 15 && META) {
+    if (!sat) {
+      for (const id of [3, 4, 2, 1, 0]) fill(id, st[id]);
+      if (z >= 13.5) stroke(11, st[11], Math.max(1, 3 * 2 ** (z - 16)));
+      stroke(10, st[10], Math.max(1.3, 14 * 2 ** (z - 16)));
+    }
+    if (!sat && z >= 15 && META) {
       for (let tx = Math.floor((this.cx - R) / TS); tx <= Math.floor((this.cx + R) / TS); tx++)
         for (let ty = Math.floor((this.cy - R) / TS); ty <= Math.floor((this.cy + R) / TS); ty++) {
           const k = tx + '_' + ty, info = META.btiles[k]; if (!info) continue;
@@ -223,10 +276,11 @@ class Carte {
     }
     stroke(12, st.rail, Math.max(1, 2.6 * 2 ** (z - 16)));
     if (z >= 15) stroke(13, st.rail, 1.2);
-    const w = id => Math.max(RMIN[id], RW[id] * 2 ** (z - 16));
+    const w = id => Math.max(RMIN[id], RW[id] * 2 ** (z - 16)) * (sat ? .45 : 1);
     for (const id of [28, 27]) if (z >= RZ[id]) stroke(id, st.road[id][0], w(id), id === 28 ? [4, 3] : null);
     const order = [26, 25, 24, 23, 22, 21, 20].filter(id => z >= RZ[id]);
     for (const id of order) { const c = st.road[id][1]; if (c && (z >= 12.5 || id <= 21)) stroke(id, c, w(id) + (z >= 14 ? 2 : 1)); }
+    if (sat) for (const id of [26, 25]) if (z >= RZ[id] && z < 15.5) stroke(id, '#00000033', w(id) + 1.2);
     for (const id of order) stroke(id, st.road[id][0], w(id));
     this._drawRoute(st);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
