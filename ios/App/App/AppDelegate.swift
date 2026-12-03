@@ -47,3 +47,74 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
 }
+
+// MARK: - Lecture de texte native (Apple Vision), hors ligne, pour le Manifeste
+
+import Vision
+
+@objc(LectureTextePlugin)
+public class LectureTextePlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "LectureTextePlugin"
+    public let jsName = "LectureTexte"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "lire", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "codes", returnType: CAPPluginReturnPromise)
+    ]
+
+    /// Codes-barres et QR codes d'une image (colis)
+    @objc func codes(_ call: CAPPluginCall) {
+        guard var b64 = call.getString("image") else { call.reject("image manquante"); return }
+        if let comma = b64.firstIndex(of: ","), b64.hasPrefix("data:") { b64 = String(b64[b64.index(after: comma)...]) }
+        guard let data = Data(base64Encoded: b64), let img = UIImage(data: data), let cg = img.cgImage else {
+            call.reject("image illisible"); return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let req = VNDetectBarcodesRequest { request, error in
+                if let error = error { call.reject(error.localizedDescription); return }
+                let obs = (request.results as? [VNBarcodeObservation]) ?? []
+                call.resolve(["codes": obs.compactMap { $0.payloadStringValue }])
+            }
+            let handler = VNImageRequestHandler(cgImage: cg, orientation: .up, options: [:])
+            do { try handler.perform([req]) } catch { call.reject(error.localizedDescription) }
+        }
+    }
+
+    @objc func lire(_ call: CAPPluginCall) {
+        guard var b64 = call.getString("image") else { call.reject("image manquante"); return }
+        if let comma = b64.firstIndex(of: ","), b64.hasPrefix("data:") { b64 = String(b64[b64.index(after: comma)...]) }
+        guard let data = Data(base64Encoded: b64), let img = UIImage(data: data), let cg = img.cgImage else {
+            call.reject("image illisible"); return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let req = VNRecognizeTextRequest { request, error in
+                if let error = error { call.reject(error.localizedDescription); return }
+                let obs = (request.results as? [VNRecognizedTextObservation]) ?? []
+                var lignes: [[String: Any]] = []
+                for o in obs {
+                    guard let c = o.topCandidates(1).first else { continue }
+                    let r = o.boundingBox // repère Vision : origine en bas à gauche, valeurs 0…1
+                    lignes.append([
+                        "text": c.string,
+                        "conf": Double(c.confidence),
+                        "x": Double(r.minX), "y": Double(1 - r.maxY),
+                        "w": Double(r.width), "h": Double(r.height)
+                    ])
+                }
+                call.resolve(["lignes": lignes])
+            }
+            req.recognitionLevel = .accurate
+            req.usesLanguageCorrection = true
+            req.recognitionLanguages = ["fr-FR", "en-US"]
+            if #available(iOS 16.0, *) { req.automaticallyDetectsLanguage = false }
+            let handler = VNImageRequestHandler(cgImage: cg, orientation: .up, options: [:])
+            do { try handler.perform([req]) } catch { call.reject(error.localizedDescription) }
+        }
+    }
+}
+
+/// Écran principal de Capacitor, avec nos plugins maison enregistrés
+class CasarioViewController: CAPBridgeViewController {
+    override open func capacitorDidLoad() {
+        bridge?.registerPluginInstance(LectureTextePlugin())
+    }
+}

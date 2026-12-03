@@ -9,6 +9,7 @@ const M = window.TMoteur;
 class Lecteur {
   constructor() { this.state = 'off'; this.pct = 0; this.onState = null; }
   init() {
+    if (natif()) { this.state = 'ready'; this._emit(); return Promise.resolve(null); }
     if (this.p) return this.p;
     this.state = 'load'; this._emit();
     return (this.p = (async () => {
@@ -25,7 +26,38 @@ class Lecteur {
     })().catch(e => { this.state = 'err'; this.err = e.message; this._emit(); this.p = null; throw e; }));
   }
   _emit() { this.onState && this.onState(this); }
-  async read(canvas) { const w = await this.init(); const { data } = await w.recognize(canvas); return data.text || ''; }
+  async read(raw) {
+    // sur iPhone : la lecture d'Apple (Vision), bien plus juste et rapide ; sinon Tesseract sur la photo préparée
+    if (natif()) { try { return await lireNatif(raw); } catch (e) { NATIF_KO = true; } }
+    const w = await this.init(); const { data } = await w.recognize(prepare(raw)); return data.text || '';
+  }
+}
+
+/* ---------- lecture native (app iPhone) ---------- */
+let NATIF_KO = false, PLUG = null;
+function natif() {
+  const C = window.Capacitor; if (NATIF_KO || !C || !C.isNativePlatform || !C.isNativePlatform()) return false;
+  if (C.isPluginAvailable && !C.isPluginAvailable('LectureTexte')) return false;
+  if (!PLUG) PLUG = C.registerPlugin ? C.registerPlugin('LectureTexte') : (C.Plugins && C.Plugins.LectureTexte);
+  return !!PLUG;
+}
+/* Vision rend des morceaux de ligne avec leur position : on les remet en lignes de lecture, de haut en bas */
+function enLignes(items) {
+  const it = items.filter(o => o.text && o.text.trim()).map(o => ({ ...o, cy: o.y + o.h / 2 })).sort((a, b) => a.cy - b.cy);
+  const rows = [];
+  for (const o of it) { const r = rows.find(r => Math.abs(r.cy - o.cy) < Math.min(r.h, o.h) * .55); if (r) { r.items.push(o); r.cy = (r.cy * (r.items.length - 1) + o.cy) / r.items.length; } else rows.push({ cy: o.cy, h: o.h, items: [o] }); }
+  rows.sort((a, b) => a.cy - b.cy);
+  return rows.map(r => r.items.sort((a, b) => a.x - b.x).map(o => o.text.trim()).join(' ')).join('\n');
+}
+async function lireNatif(raw) {
+  const r = await PLUG.lire({ image: raw.toDataURL('image/jpeg', .9) });
+  return enLignes((r && r.lignes) || []);
+}
+/* copie de la photo à une taille utile (la préparation pour Tesseract se fait au moment de lire) */
+function snapshot(src) {
+  const sw = src.videoWidth || src.naturalWidth || src.width, sh = src.videoHeight || src.naturalHeight || src.height;
+  const k = Math.min(1, 2200 / Math.max(sw, sh)), c = document.createElement('canvas');
+  c.width = Math.round(sw * k); c.height = Math.round(sh * k); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return c;
 }
 
 /* petit accès IndexedDB, même base que celle lue par le moteur (idb-keyval) */
@@ -239,7 +271,7 @@ function match(adr, e, zones) {
 class Manifeste {
   constructor(adr, zones) { this.adr = adr; this.zones = zones || (() => []); this.lecteur = new Lecteur(); this.reset(); this.onChange = null; }
   reset() { this.queue = []; this.busy = false; this.photos = 0; this.read = 0; this.times = []; this.items = new Map(); this.bad = []; this.lastMs = 0; }
-  add(src) { this.photos++; this.queue.push(prepare(src)); this._emit(); this._pump(); }
+  add(src) { this.photos++; this.queue.push(snapshot(src)); this._emit(); this._pump(); }
   async _pump() {
     if (this.busy) return; this.busy = true;
     try {
@@ -328,6 +360,16 @@ class Scanner {
   async start() {
     this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
     this.video.srcObject = this.stream; await this.video.play();
+    if (natif()) { // iPhone : lecture des codes par Apple (Vision)
+      const c = document.createElement('canvas'), x = c.getContext('2d');
+      const tick = async () => {
+        if (!this.stream) return;
+        try { if (this.video.videoWidth) { const w = 1000, h = Math.round(this.video.videoHeight * w / this.video.videoWidth); c.width = w; c.height = h; x.drawImage(this.video, 0, 0, w, h);
+          const r = await PLUG.codes({ image: c.toDataURL('image/jpeg', .85) }); if (r && r.codes && r.codes[0]) this.onCode(r.codes[0]); } } catch (e) {}
+        this.t = setTimeout(tick, 150);
+      };
+      return tick();
+    }
     let det = null; try { if ('BarcodeDetector' in window) det = new BarcodeDetector(); } catch (e) {}
     if (!det && !window.ZXing) await new Promise((ok, ko) => { const s = document.createElement('script'); s.src = 'ocr/zxing.min.js'; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
     const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
@@ -351,5 +393,5 @@ class Scanner {
   stop() { clearTimeout(this.t); if (this.stream) this.stream.getTracks().forEach(t => t.stop()); this.stream = null; }
 }
 
-window.TManifeste = { _t: { parse, parseBordereau, parseTaches, splitAddr, prepare, Lecteur, match }, choose(it, alt) { Object.assign(it, { addr: alt.addr, street: alt.street, num: alt.num, cp: alt.cp, v: alt.v, lat: alt.lat, lon: alt.lon, outside: alt.outside, status: 'corr', alts: null }); }, Manifeste, Capteur, Scanner, parse, match, prepare };
+window.TManifeste = { enLignes, _t: { parse, parseBordereau, parseTaches, splitAddr, prepare, Lecteur, match }, choose(it, alt) { Object.assign(it, { addr: alt.addr, street: alt.street, num: alt.num, cp: alt.cp, v: alt.v, lat: alt.lat, lon: alt.lon, outside: alt.outside, status: 'corr', alts: null }); }, Manifeste, Capteur, Scanner, parse, match, prepare };
 })();

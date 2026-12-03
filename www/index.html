@@ -819,6 +819,12 @@ const hav=(a,b)=>{const R=6371,dLat=(b.lat-a.lat)*Math.PI/180,dLon=(b.lon-a.lon)
 function applyVeh(){routeur.setVehicle(vehParams());MX=null;LEGS={};optimize()}
 function ensureMatrix(){if(!GRAPH)return;const ids=[0,...S.stops.map(s=>s.id)],sig=ids.join(',');if(MX&&MX.sig===sig)return;
  const m=routeur.matrix(ids.map(id=>P(byId(id))));MX={sig,ix:Object.fromEntries(ids.map((id,i)=>[id,i])),T:m.T,L:m.L}}
+let HERE=null;const nowMin=()=>{const d=new Date();return d.getHours()*60+d.getMinutes()+d.getSeconds()/60};
+const calK=()=>S.cal&&S.cal.n>=3?Math.max(.8,Math.min(1.7,S.cal.k)):1;
+/* apprend ton vrai rythme : temps réel entre deux arrêts comparé au temps prévu (hors pauses) */
+function learn(s){s.at=nowMin();const prev=S.order.map(byId).filter(x=>x&&x!==s&&x.status!=='todo'&&x.at!=null).sort((a,b)=>b.at-a.at)[0];if(!prev||near(prev,s))return;
+ const gap=s.at-prev.at,drive=tmin(prev,s);if(gap<=0||gap>90||drive<2)return;const k=Math.max(.5,Math.min(2.5,(gap-S.per)/drive));
+ S.cal=S.cal||{k:1,n:0};S.cal.k=S.cal.n?S.cal.k*.85+k*.15:k;S.cal.n++}
 const NEAR=.1;const near=(a,b)=>a&&b&&a.id>0&&b.id>0&&hav(a,b)<NEAR;
 const tmin=(a,b)=>{if(near(a,b))return hav(a,b)*1000/1.2/60+.3;if(MX&&a.id in MX.ix&&b.id in MX.ix){const t=MX.T[MX.ix[a.id]][MX.ix[b.id]];if(isFinite(t))return t/60}return hav(a,b)*1.35/VEH[S.veh.t][1]*60};
 const tkm=(a,b)=>{if(MX&&a.id in MX.ix&&b.id in MX.ix){const t=MX.T[MX.ix[a.id]][MX.ix[b.id]];if(isFinite(t))return MX.L[MX.ix[a.id]][MX.ix[b.id]]/1000}return hav(a,b)*1.35};
@@ -828,15 +834,16 @@ const fmt=m=>{m=Math.round(m);return String(Math.floor(m/60)%24).padStart(2,'0')
 const dur=m=>{m=Math.round(m);return m>=60?Math.floor(m/60)+' h '+String(m%60).padStart(2,'0'):m+' min'};
 const fdist=m=>m>=1000?(m/1000).toFixed(m>=10000?0:1).replace('.',',')+' km':(m>=100?Math.round(m/50)*50:Math.max(10,Math.round(m/10)*10))+' m';
 const OW=s=>S.mode==='pda'&&s&&s.win?s.win:null;
-const len=q=>{let p=DEPOT,L=0;for(const s of q){L+=tmin(p,s);p=s}return L+tmin(p,DEPOT)};
+const len=q=>{let p=DEPOT,L=0;for(const s of q){L+=tmin(p,s);p=s}return L+(S.retDep!==false?tmin(p,DEPOT):0)};
 function twoOpt(q){let b=q.slice(),imp=true,g=0;while(imp&&g++<50){imp=false;for(let i=0;i<b.length-1;i++)for(let k=i+1;k<b.length;k++){const n=b.slice(0,i).concat(b.slice(i,k+1).reverse(),b.slice(k+1));if(len(n)<len(b)-1e-9){b=n;imp=true}}}return b}
 function optimize(){
  ensureMatrix();
  if(S.mode==='pda'&&S.stops.some(s=>s.dn!=null)){const doneIds=S.order.filter(id=>{const s=byId(id);return s&&s.status!=='todo'});const todo=S.stops.filter(s=>s.status==='todo').sort((a,b)=>(a.dn??1e9)-(b.dn??1e9));if(S.rev)todo.reverse();{const pi=todo.findIndex(x=>x.id===S.pin);if(pi>0)todo.unshift(...todo.splice(pi,1))}S.order=doneIds.concat(todo.map(s=>s.id));for(const s of S.stops)if(!S.order.includes(s.id))S.order.push(s.id);userMoved=false;plan();return}
  const todo=S.stops.filter(s=>s.status==='todo');
  const doneIds=S.order.filter(id=>{const s=byId(id);return s&&s.status!=='todo'});
- const start=doneIds.length?byId(doneIds[doneIds.length-1]):DEPOT;
- const pin=todo.find(x=>x.id===S.pin);let seq;if(pin){const r=solveTour(pin,todo.filter(x=>x!==pin),DEPOT);if(S.rev)r.reverse();seq=[pin,...r]}else{seq=solveTour(start,todo,DEPOT);if(S.rev)seq.reverse()}
+ const here=S.running&&HERE&&Date.now()-HERE.t<5*60e3?{id:-7,lat:HERE.lat,lon:HERE.lon}:null;
+ const start=here||(doneIds.length?byId(doneIds[doneIds.length-1]):DEPOT),end=S.retDep!==false?DEPOT:null;
+ const pin=todo.find(x=>x.id===S.pin);let seq;if(pin){const r=solveTour(pin,todo.filter(x=>x!==pin),end);if(S.rev)r.reverse();seq=[pin,...r]}else{seq=solveTour(start,todo,end);if(S.rev)seq.reverse()}
  S.order=doneIds.concat(seq.map(s=>s.id));
  for(const s of S.stops)if(!S.order.includes(s.id))S.order.push(s.id);
  userMoved=false;plan();
@@ -844,7 +851,7 @@ function optimize(){
 /* optimiseur « au plus rapide » : plus proche voisin, puis 2-opt + or-opt sur les vrais temps (asymétriques),
    puis recherche locale itérée (perturbations) tant qu'il reste du temps */
 function solveTour(start,list,end){const n=list.length;if(n<=1)return list.slice();
- const nodes=[start,...list,end],N=nodes.length,C=[];for(let a=0;a<N;a++){const r=new Float64Array(N);for(let b=0;b<N;b++)r[b]=a===b?0:tmin(nodes[a],nodes[b]);C.push(r)}
+ const nodes=[start,...list,end],N=nodes.length,C=[];for(let a=0;a<N;a++){const r=new Float64Array(N);for(let b=0;b<N;b++)r[b]=a===b||(b===N-1&&!end)||(a===N-1&&!end)?0:tmin(nodes[a],nodes[b]);C.push(r)}
  const cost=p=>{let c=0;for(let k=1;k<p.length;k++)c+=C[p[k-1]][p[k]];return c};
  // tour p = [0, ..., N-1]
  let p=[0],left=new Set();for(let k=1;k<=n;k++)left.add(k);let cur=0;
@@ -859,29 +866,34 @@ function solveTour(start,list,end){const n=list.length;if(n<=1)return list.slice
    // or-opt : déplacer un bloc de 1 à 3 arrêts
    for(let L=1;L<=3&&!imp;L++)for(let i=1;i+L-1<=n&&!imp;i++){const j=i+L-1,a=p[i-1],b=p[j+1],rm=C[a][b]-C[a][p[i]]-C[p[j]][b];
      for(let k=0;k<=n;k++){if(k>=i-1&&k<=j)continue;const x=p[k],y=p[k+1];const d=rm-C[x][y]+C[x][p[i]]+C[p[j]][y];
-      if(d<-1e-7){const blk=p.splice(i,L);const at=k<i?k+1:k+1-L;p.splice(at,0,...blk);imp=true;break}}}
+      if(d<-1e-7){const blk=p.splice(i,L);const at=k<i?k+1:k+1-L;p.splice(at,0,...blk);imp=true;break}
+      if(L>1){let rv=0;for(let q=i;q<j;q++)rv+=C[p[q+1]][p[q]]-C[p[q]][p[q+1]];const d2=rm-C[x][y]+C[x][p[j]]+C[p[i]][y]+rv;
+       if(d2<-1e-7){const blk=p.splice(i,L).reverse();const at=k<i?k+1:k+1-L;p.splice(at,0,...blk);imp=true;break}}}}
   }return p};
  p=local(p);let best=p.slice(),bc=cost(p);
- const t0=performance.now(),budget=Math.min(1200,120+n*9);let it=0;
+ const t0=performance.now(),budget=Math.min(2000,200+n*15);let it=0;
  while(n>=8&&performance.now()-t0<budget&&it++<4000){ // double-bridge
   const q=best.slice(1,-1),m=q.length,c=[1+Math.floor(Math.random()*(m-2)),0,0];c[1]=c[0]+1+Math.floor(Math.random()*(m-c[0]-1));c[2]=c[1]+1+Math.floor(Math.random()*Math.max(1,m-c[1]-1));if(c[2]>=m)continue;
   const r=[0,...q.slice(0,c[0]),...q.slice(c[1],c[2]),...q.slice(c[0],c[1]),...q.slice(c[2]),N-1];const loc=local(r),lc=cost(loc);if(lc<bc-1e-7){best=loc;bc=lc}}
  return best.slice(1,-1).map(k=>nodes[k])}
-function tourMin(order){const ids=order.filter(id=>{const s=byId(id);return s&&s.status==='todo'});const done=S.order.filter(id=>{const s=byId(id);return s&&s.status!=='todo'});let p=done.length?byId(done[done.length-1]):DEPOT,t=0,km=0;for(const id of ids){const s=byId(id);t+=tmin(p,s);if(!near(p,s))km+=tkm(p,s);p=s}t+=tmin(p,DEPOT);km+=tkm(p,DEPOT);return{t,km}}
+function tourMin(order){const ids=order.filter(id=>{const s=byId(id);return s&&s.status==='todo'});const done=S.order.filter(id=>{const s=byId(id);return s&&s.status!=='todo'});let p=done.length?byId(done[done.length-1]):DEPOT,t=0,km=0;for(const id of ids){const s=byId(id);t+=tmin(p,s);if(!near(p,s))km+=tkm(p,s);p=s}if(S.retDep!==false){t+=tmin(p,DEPOT);km+=tkm(p,DEPOT)}return{t,km}}
 function optToast(before){const a=tourMin(S.order),dt=before.t-a.t,dk=before.km-a.km;
  toast=`<div class="toast"><div class="tr">${ic.swap} ${dt>=1?`Ordre optimisé : ${Math.round(dt)} min${dk>=.5?' et '+dk.toFixed(dk>=10?0:1).replace('.',',')+' km':''} de moins`:'Ordre vérifié : c’était déjà le plus rapide'}</div></div>`;
  clearTimeout(optToast.t);optToast.t=setTimeout(()=>{toast=null;$('#ovl').innerHTML=ov},3500)}
 const pauseOn=()=>S.pause&&S.pause.on&&S.pause.at;
-function schedule(){let t=toMin(S.start),p=DEPOT,km=0,pd=0;S.eta={};S.warn={};S.pauseAt=null;
- for(const id of S.order){const s=byId(id);if(!s)continue;if(!pd&&pauseOn()&&t>=toMin(S.pause.at)){S.pauseAt=t;t+=+S.pause.dur||30;pd=1}if(!near(p,s))km+=tkm(p,s);t+=tmin(p,s);
+function schedule(){let t=toMin(S.start),p=DEPOT,km=0,pd=0,first=true;S.eta={};S.warn={};S.pauseAt=null;const K=calK(),now=nowMin(),live=S.running&&S.day===TODAY;
+ for(const id of S.order){const s=byId(id);if(!s)continue;
+  if(s.status!=='todo'&&s.at!=null&&live){if(!near(p,s))km+=tkm(p,s);S.eta[id]=s.at;t=s.at;p=s;continue}
+  if(first&&live&&S.order.some(x=>{const y=byId(x);return y&&y.status!=='todo'})){t=Math.max(t,now)}first=false;
+  if(!pd&&pauseOn()&&t>=toMin(S.pause.at)){S.pauseAt=t;t+=+S.pause.dur||30;pd=1}if(!near(p,s))km+=tkm(p,s);t+=near(p,s)?tmin(p,s):tmin(p,s)*K;
   S.eta[id]=t;if(OW(s)&&(t<OW(s)[0]||t>OW(s)[1]))S.warn[id]=1;t+=S.per;p=s}
- km+=tkm(p,DEPOT);t+=tmin(p,DEPOT);if(!pd&&pauseOn()&&t>=toMin(S.pause.at)&&S.order.length){S.pauseAt=t;t+=+S.pause.dur||30}S.km=km;S.dur=t-toMin(S.start);S.end=t}
+ if(S.retDep!==false){km+=tkm(p,DEPOT);t+=tmin(p,DEPOT)*K}if(!pd&&pauseOn()&&t>=toMin(S.pause.at)&&S.order.length){S.pauseAt=t;t+=+S.pause.dur||30}S.km=km;S.dur=t-toMin(S.start);S.end=t}
 const num=id=>S.order.indexOf(id)+1;
 const nextTodo=()=>S.order.map(byId).find(s=>s&&s.status==='todo');
 if(!S.order.length)optimize();
 
 /* tracés réels entre arrêts */
-function legPairs(){const seq=[DEPOT,...S.order.map(byId).filter(Boolean),DEPOT],out=[];for(let i=1;i<seq.length;i++)out.push([seq[i-1],seq[i]]);return out}
+function legPairs(){const seq=[DEPOT,...S.order.map(byId).filter(Boolean),...(S.retDep!==false?[DEPOT]:[])],out=[];for(let i=1;i<seq.length;i++)out.push([seq[i-1],seq[i]]);return out}
 function computeLegs(){if(!GRAPH||legBusy)return;const miss=legPairs().filter(([a,b])=>!LEGS[a.id+'>'+b.id]);if(!miss.length)return;legBusy=true;
  const step=()=>{const t0=performance.now();while(miss.length&&performance.now()-t0<25){const[a,b]=miss.shift();const r=routeur.route(P(a),P(b));LEGS[a.id+'>'+b.id]=r?r.pts:[[P(a).u,P(a).v],[P(b).u,P(b).v]]}
   if(miss.length)setTimeout(step,0);else{legBusy=false;mapOverview()}};step()}
@@ -935,7 +947,7 @@ function positioning(){
   NAV.watch=navigator.geolocation.watchPosition(onFix,()=>{NAV.denied=true;if(NAV.mode!=='sim')startSim('GPS indisponible')},{enableHighAccuracy:true,maximumAge:1000,timeout:20000});
   clearTimeout(NAV.wt);NAV.wt=setTimeout(()=>{if(NAV.mode==='wait')startSim('Pas encore de signal GPS')},5000)}
  else startSim('Simulation')}
-function onFix(p){const lat=p.coords.latitude,lon=p.coords.longitude;
+function onFix(p){const lat=p.coords.latitude,lon=p.coords.longitude;HERE={lat,lon,t:Date.now()};
  if(!M.inMap(lat,lon)){if(NAV.mode!=='sim')startSim('Tu es hors de la carte (Belgique)');NAV.outside=true;return}
  NAV.outside=false;const pos={u:M.lon2u(lon),v:M.lat2v(lat)};const kmh=p.coords.speed!=null&&p.coords.speed>=0?p.coords.speed*3.6:null;
  let h=p.coords.heading!=null&&!isNaN(p.coords.heading)&&kmh>4?p.coords.heading:null;
@@ -1161,7 +1173,7 @@ function ohNote(){const n=S.stops.filter(s=>OW(s)).length;if(!S.stops.length)ret
 function viewOptions(){return `<div class="page"><div class="ph"><button class="fab" style="margin:0;background:var(--card2)" data-go="${S.running&&NAV.target&&NAV.route?'nav':'map'}" aria-label="Retour">${ic.back}</button><h2>Options de calcul</h2></div>
  <div class="mut">L'ordre se recalcule dès que tu choisis. La tournée se termine toujours au dépôt.</div>
  <div class="box">${MODES.map((m,i)=>`<button class="opt ${S.mode===m[0]?'on':''}" data-mode="${m[0]}"><span class="radio"></span><span><b>${m[1]}</b><p>${m[2]}</p></span><span class="gz">${i===0?ic.swap:ic.doc}</span></button>`).join('')}</div>
- <h3 style="margin-top:22px">Sens de la tournée</h3><div class="box"><div class="field">Ordre des arrêts<div class="seg2"><button class="${!S.rev?'on':''}" ${S.rev?'data-act="rev"':''}>Normal</button><button class="${S.rev?'on':''}" ${!S.rev?'data-act="rev"':''}>Inversé</button></div></div><div class="sample" style="margin:6px 4px 0">Inversé : le dernier arrêt devient le premier (17, 16, 15…).</div></div>
+ <h3 style="margin-top:22px">Sens de la tournée</h3><div class="box"><div class="field">Ordre des arrêts<div class="seg2"><button class="${!S.rev?'on':''}" ${S.rev?'data-act="rev"':''}>Normal</button><button class="${S.rev?'on':''}" ${!S.rev?'data-act="rev"':''}>Inversé</button></div></div><div class="field">Fin de tournée<div class="seg2"><button class="${S.retDep!==false?'on':''}" data-vr="rt1">Dépôt</button><button class="${S.retDep===false?'on':''}" data-vr="rt0">Dernier arrêt</button></div></div><div class="sample" style="margin:6px 4px 0">Inversé : le dernier arrêt devient le premier (17, 16, 15…). « Dernier arrêt » : sans retour au dépôt, l'app commence par le plus proche et finit au plus loin.</div></div>
  <h3 style="margin-top:22px">Ta journée</h3><div class="box"><label class="field">Heure de départ<input type="time" id="st" value="${S.start}"></label><button class="field" style="width:100%;text-align:left" data-go="veh"><span>Véhicule</span><b>${VEH[S.veh.t][0]} ›</b></button><label class="field">Temps par arrêt (min)<input type="number" id="per" min="1" max="20" value="${S.per}"></label><div class="field">Pause<div class="seg2"><button class="${S.pause&&S.pause.on?'on':''}" data-pz="1">Oui</button><button class="${!(S.pause&&S.pause.on)?'on':''}" data-pz="0">Non</button></div></div>${S.pause&&S.pause.on?`<label class="field">Heure de la pause<input type="time" id="pzAt" value="${S.pause.at||'12:00'}"></label><label class="field">Durée (min)<input type="number" id="pzDur" min="5" max="120" value="${S.pause.dur||30}"></label>`:''}</div>
  <h3 style="margin-top:22px">Affichage</h3><div class="box"><div class="field">Couleurs pour daltoniens<div class="seg2"><button class="${S.cb?'on':''}" data-cbset="1">Oui</button><button class="${!S.cb?'on':''}" data-cbset="0">Non</button></div></div><div class="field">Apparence<div class="seg2">${[['clair','Clair'],['sombre','Sombre'],['auto','Auto']].map(([k,l])=>`<button class="${S.theme===k?'on':''}" data-thm="${k}">${l}</button>`).join('')}</div></div><div class="field">Voix du GPS<div class="seg2"><button class="${!S.mute?'on':''}" data-voice="1">Oui</button><button class="${S.mute?'on':''}" data-voice="0">Non</button></div></div></div>
  <button class="btn" data-act="applyopt">Recalculer la tournée</button><div class="sample">Chaque arrêt garde ses horaires dans sa fiche.</div></div>`}
@@ -1316,7 +1328,7 @@ function render(){applyTheme();{const vw=document.getElementById('view');if(vw)v
  if(v==='nav'){navDom();follow(false)}else{if(lastView==='nav')userMoved=false;mapOverview();computeLegs()}
  lastView=v}
 function openStop(id){if(id===-1)return;ov=stopPanel(byId(id));render()}
-function afterDone(s){ov='';
+function afterDone(s){ov='';if(s.status!=='todo')learn(s);
  toast=null;
  clearTimeout(afterDone.t);afterDone.t=setTimeout(()=>{toast=null;$('#ovl').innerHTML=ov},6000);
  if(S.view==='nav'||NAV.walk){const n=nextTodo();if(n&&near(s,n)){return walkTo(n,s)}NAV.walk=false;if(n){$('#ovl').innerHTML=toast||'';return startNav(n)}if(S.retDep!==false){$('#ovl').innerHTML=toast||'';say('Dernier arrêt terminé. Retour au dépôt');return startNav(depStop())}S.view='map'}
@@ -1631,7 +1643,7 @@ function viewVitesse(){const t=S.spTol??3;return `<div class="page"><div class="
  <div class="sample">Importe une liste de radars (fichier CSV, GPX, KML ou JSON avec les coordonnées) : seuls ceux de ta zone sont gardés. Tu peux aussi appuyer sur « Radar » pendant le GPS quand tu passes devant un radar : il est enregistré avec ton sens de circulation. Tu es prévenu à 500 m. Radars tronçons : alerte à l’entrée, puis ta vitesse moyenne s’affiche jusqu’à la sortie. Les limites de vitesse viennent d’OpenStreetMap : sur certaines petites rues elles ne sont pas connues, le panneau ne s’affiche alors pas.</div></div>`}
 document.addEventListener('click',e=>{const t=e.target.closest('[data-vr]');if(!t)return;const a=t.dataset.vr;
  if(a==='sp1')S.spAlert=true;else if(a==='sp0')S.spAlert=false;else if(a.startsWith('tol'))S.spTol=+a.slice(3);
- else if(a==='rd1')S.radOn=true;else if(a==='rd0')S.radOn=false;else if(a==='rt1')S.retDep=true;else if(a==='rt0')S.retDep=false;
+ else if(a==='rd1')S.radOn=true;else if(a==='rd0')S.radOn=false;else if(a==='rt1'||a==='rt0'){S.retDep=a==='rt1';LEGS={};if(!S.running||S.view==='options')optimize()}
  else if(a==='sd1'||a==='sd0'){S.sideOn=a==='sd1';routeur.sideOn=S.sideOn;LEGS={}}else if(a==='dr1')S.drive=true;else if(a==='dr0')S.drive=false;
  else if(a==='radclr'){if(!confirm('Effacer tous les radars que tu as signalés ?'))return;S.radars=[]}
  else if(a==='impclr'){if(!confirm('Effacer tous les radars importés ?'))return;S.radImp=[]}
