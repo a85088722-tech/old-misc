@@ -30,7 +30,7 @@ jobs:
       - name: Copier l'app dans le projet iPhone
         run: npx cap sync ios
 
-      - name: Compiler (sans signature : AltStore / SideStore signe avec ton identifiant Apple)
+      - name: "Compiler (sans signature, AltStore ou SideStore signe avec ton identifiant Apple)"
         run: |
           xcodebuild \
             -workspace ios/App/App.xcworkspace \
