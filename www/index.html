@@ -646,9 +646,9 @@ h2,.panel h2{font-size:23px}.ph h2,.page h2{font-size:23px}h3{font-size:17px}
 #view:not(.still) .it:nth-child(2){animation-delay:.03s}#view:not(.still) .it:nth-child(3){animation-delay:.06s}#view:not(.still) .it:nth-child(4){animation-delay:.09s}#view:not(.still) .it:nth-child(5){animation-delay:.12s}#view:not(.still) .it:nth-child(6){animation-delay:.15s}#view:not(.still) .it:nth-child(7){animation-delay:.18s}#view:not(.still) .it:nth-child(n+8){animation-delay:.21s}
 @keyframes itIn{from{opacity:0;transform:translateY(10px)}}
 #view.still .page,#ovl.still .panel,#ovl.still .ov,#view.still .drawer,#view.still .menu,#ovl.still .drawer,#ovl.still .menu{animation:none}
-.it.pop .nb2{animation:pop .5s var(--spring)}
-.it.pop{animation:flash 1s ease}
-@keyframes pop{0%{transform:scale(.4)}60%{transform:scale(1.18)}100%{transform:scale(1)}}
+.it.vu .nb2{animation:popN .5s var(--spring)}
+.it.vu{animation:flash 1s ease}
+@keyframes popN{0%{transform:scale(.4)}60%{transform:scale(1.18)}100%{transform:scale(1)}}
 @keyframes flash{0%{background:#1a84ff26}100%{background:transparent}}
 .act{transition:transform .18s var(--spring),filter .2s}
 .act:active{transform:scale(.94);filter:brightness(1.25)}
@@ -667,7 +667,7 @@ h2,.panel h2{font-size:23px}.ph h2,.page h2{font-size:23px}h3{font-size:17px}
 .mfhint.shot{animation:hint .45s var(--spring)}
 @keyframes hint{0%{transform:translateX(-50%) scale(.85)}100%{transform:translateX(-50%) scale(1)}}
 .handle{transition:width .25s var(--ease),background .25s}.sheet.drag .handle{width:54px;background:#ffffff66}
-@media(prefers-reduced-motion:reduce){.panel,.page,.it,.toast,.drawer,.sugg,.it.pop .nb2{animation:none!important}.sheet{transition:none}}
+@media(prefers-reduced-motion:reduce){.panel,.page,.it,.toast,.drawer,.sugg,.it.vu .nb2{animation:none!important}.sheet{transition:none}}
 /* ===== GPS « Couleur » (modèle 6) ===== */
 html #view .ncard{background:linear-gradient(135deg,#5b5ff6,#1a84ff);border-radius:26px;padding:14px 48px 14px 14px;gap:12px;box-shadow:0 10px 26px #5b5ff655;color:#fff}
 html #view .ncard.arr{background:linear-gradient(135deg,#1a84ff,#38a8f0)}
@@ -690,6 +690,7 @@ html #view .lim{width:44px;height:44px;border-width:4px;box-shadow:0 6px 16px #0
 html #view .spill{background:#fff;color:#222;border-radius:20px;box-shadow:0 6px 16px #0002}
 html #view .simtag{border-radius:16px}
 html #view .nattr{position:absolute;left:0;right:0;bottom:max(1px,calc(env(safe-area-inset-bottom) / 2 - 5px));z-index:4;text-align:center;font-size:8px;font-weight:600;color:#8890a0;background:none;padding:0;opacity:.7;pointer-events:none}
+.hid{display:none!important}
 </style>
 </head>
 <body>
@@ -903,10 +904,10 @@ function optToast(before){const a=tourMin(S.order),dt=before.t-a.t,dk=before.km-
  toast=`<div class="toast"><div class="tr">${ic.swap} ${dt>=1?`Ordre optimisé : ${Math.round(dt)} min${dk>=.5?' et '+dk.toFixed(dk>=10?0:1).replace('.',',')+' km':''} de moins`:'Ordre vérifié : c’était déjà le plus rapide'}</div></div>`;
  clearTimeout(optToast.t);optToast.t=setTimeout(()=>{toast=null;$('#ovl').innerHTML=ov},3500)}
 const pauseOn=()=>S.pause&&S.pause.on&&S.pause.at;
-function schedule(){let t=toMin(S.start),p=DEPOT,km=0,pd=0,first=true;S.eta={};S.warn={};S.pauseAt=null;const K=calK(),now=nowMin(),live=S.running&&S.day===TODAY;
+function schedule(){let t=toMin(S.start),p=DEPOT,km=0,pd=0,first=true;S.eta={};S.warn={};S.pauseAt=null;const K=calK(),now=nowMin(),live=S.day===TODAY&&S.order.some(x=>{const y=byId(x);return y&&y.status!=='todo'});
  for(const id of S.order){const s=byId(id);if(!s)continue;
-  if(s.status!=='todo'&&s.at!=null&&live){if(!near(p,s))km+=tkm(p,s);S.eta[id]=s.at;t=s.at;p=s;continue}
-  if(first&&live&&S.order.some(x=>{const y=byId(x);return y&&y.status!=='todo'})){t=Math.max(t,now)}first=false;
+  if(s.status!=='todo'&&live){if(!near(p,s))km+=tkm(p,s);if(s.at!=null){S.eta[id]=s.at;t=s.at}else{t+=tmin(p,s)*K;S.eta[id]=Math.min(t,now);t=S.eta[id]+S.per}p=s;continue}
+  if(first&&live){t=now;if(HERE&&Date.now()-HERE.t<3e5)p={id:-7,lat:HERE.lat,lon:HERE.lon}}first=false;
   if(!pd&&pauseOn()&&t>=toMin(S.pause.at)){S.pauseAt=t;t+=+S.pause.dur||30;pd=1}if(!near(p,s))km+=tkm(p,s);t+=near(p,s)?tmin(p,s):tmin(p,s)*K;
   S.eta[id]=t;if(OW(s)&&(t<OW(s)[0]||t>OW(s)[1]))S.warn[id]=1;t+=S.per;p=s}
  if(S.retDep!==false){km+=tkm(p,DEPOT);t+=tmin(p,DEPOT)*K}if(!pd&&pauseOn()&&t>=toMin(S.pause.at)&&S.order.length){S.pauseAt=t;t+=+S.pause.dur||30}S.km=km;S.dur=t-toMin(S.start);S.end=t}
@@ -1084,8 +1085,8 @@ function viewMap(){if(S.pick&&byId(S.pick)){const s=byId(S.pick);return `<svg cl
  return `<div class="topbar"><button class="rbtn" data-act="menu" aria-label="Menu">${ic.menu}</button>${S.stops.length?`<button class="sum" data-go="options"><span>${dur(S.dur)}</span><span class="d">·</span><span>${S.km.toFixed(0)} km</span><small>${esc(mode)} ${ic.chev}</small></button>`:''}</div>
  ${loadMsg?`<div class="load">${esc(loadMsg)}</div>`:''}
  ${S.running?`<button class="runchip" data-act="stop">${ic.sq} Arrêter la tournée</button>`:''}
- <button class="rbtn recenter${S.sat?' on':''}" style="bottom:calc(${shH} + 116px)" data-act="sat" aria-label="${S.sat?'Vue plan':'Vue satellite'}">${S.sat?'<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg>':'<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg>'}</button><button class="rbtn recenter" style="bottom:calc(${shH} + 64px)" data-me="1" aria-label="Ma position">${ic.loc}</button><button class="rbtn recenter" style="bottom:calc(${shH} + 12px)" data-act="fitall" aria-label="Voir toute la tournée">${ic.target}</button>
- <div class="attr" style="bottom:calc(${shH} + 8px)">© OpenStreetMap${S.sat?' · Photos SPW, Digitaal Vlaanderen':''}</div>
+ <button class="rbtn recenter${S.sheet==='full'?' hid':''}${S.sat?' on':''}" style="bottom:calc(${shH} + 116px)" data-act="sat" aria-label="${S.sat?'Vue plan':'Vue satellite'}">${S.sat?'<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg>':'<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg>'}</button><button class="rbtn recenter${S.sheet==='full'?' hid':''}" style="bottom:calc(${shH} + 64px)" data-me="1" aria-label="Ma position">${ic.loc}</button><button class="rbtn recenter${S.sheet==='full'?' hid':''}" style="bottom:calc(${shH} + 12px)" data-act="fitall" aria-label="Voir toute la tournée">${ic.target}</button>
+ <div class="attr${S.sheet==='full'?' hid':''}" style="bottom:calc(${shH} + 8px)">© OpenStreetMap${S.sat?' · Photos SPW, Digitaal Vlaanderen':''}</div>
  <div class="sheet ${S.sheet==='full'?'big':S.sheet==='min'?'min':''}" id="sheet"><button class="hwrap" id="hwrap" data-act="big" aria-label="Agrandir ou réduire la liste"><div class="handle"></div></button>
  <div class="srow"><label class="search">${ic.search}<input id="q" placeholder="Ajouter une adresse" autocomplete="off"><button class="ib" data-go="scan" aria-label="Scanner un colis">${ic.bar}</button></label><button class="scanbtn" data-go="manifest" aria-label="Scanner le manifeste">${ic.doc}</button><div id="sugg"></div></div>
  ${lwHtml(liveWarn())}<div class="list"><button class="it dep" data-go="depot"><span class="nb2">${ic.home}</span><div><b>Dépôt</b><div class="ad">${esc(DEPOT.addr)}, ${esc(DEPOT.v)}</div></div><span class="tm">${S.start}<br><span class="edit">Modifier</span></span></button>${items}${S.stops.length?`<button class="it dep" data-act="godep"><span class="nb2">${ic.home}</span><div><b>Retour au dépôt</b><div class="ad">${esc(DEPOT.addr)}, ${esc(DEPOT.v)}</div></div><span class="tm">≈ ${fmt(S.end)}<br><span class="edit">GPS</span></span></button>`:''}
@@ -1346,7 +1347,7 @@ function render(){applyTheme();{const vw=document.getElementById('view');if(vw)v
  $('#ovl').innerHTML=ov+(toast||'');save();
  {const vw=$('#view'),ol=$('#ovl');vw.classList.toggle('still',_same);ol.classList.toggle('still',_ovSame);
   if(_sc){const els=[...document.querySelectorAll('#view .list,#view .page,#ovl .panel')];els.forEach((e,i)=>{if(_sc[i]!=null)e.scrollTop=_sc[i]})}
-  const ps=render._st||{},ns={};S.stops.forEach(x=>{ns[x.id]=x.status||'';if(ps[x.id]!==undefined&&ps[x.id]!==ns[x.id]&&ns[x.id]){const b=document.querySelector('#view .it[data-open="'+x.id+'"]');if(b)b.classList.add('pop')}});render._st=ns}
+  const ps=render._st||{},ns={};S.stops.forEach(x=>{ns[x.id]=x.status||'';if(ps[x.id]!==undefined&&ps[x.id]!==ns[x.id]&&ns[x.id]){const b=document.querySelector('#view .it[data-open="'+x.id+'"]');if(b)b.classList.add('vu')}});render._st=ns}
  if(v==='nav'){navDom();follow(false)}else{if(lastView==='nav')userMoved=false;mapOverview();computeLegs()}
  lastView=v}
 function openStop(id){if(id===-1)return;ov=stopPanel(byId(id));render()}
@@ -1571,7 +1572,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-ea]');if(!
 /* ===== ma position sur la carte ===== */
 let MYPOS=null,MYW=null;
 function myPosStart(){if(MYW!=null||!navigator.geolocation)return;
- MYW=navigator.geolocation.watchPosition(p=>{const c=p.coords;MYPOS={u:M.lon2u(c.longitude),v:M.lat2v(c.latitude),h:c.heading!=null&&!isNaN(c.heading)&&(c.speed||0)>1?c.heading:null,acc:c.accuracy||0,t:Date.now()};
+ MYW=navigator.geolocation.watchPosition(p=>{const c=p.coords;HERE={lat:c.latitude,lon:c.longitude,t:Date.now()};MYPOS={u:M.lon2u(c.longitude),v:M.lat2v(c.latitude),h:c.heading!=null&&!isNaN(c.heading)&&(c.speed||0)>1?c.heading:null,acc:c.accuracy||0,t:Date.now()};
   if(S.view!=='nav'&&!(NAV.mode==='gps'&&NAV.lastPos)){carte.me={...MYPOS,nav:false};carte.redraw()}},()=>{MYW=null},{enableHighAccuracy:true,maximumAge:3000,timeout:30000})}
 const meNow=()=>NAV.lastPos&&NAV.mode==='gps'?{...NAV.lastPos,nav:false}:MYPOS?{...MYPOS,nav:false}:null;
 document.addEventListener('click',e=>{const t=e.target.closest('[data-me]');if(!t)return;myPosStart();
