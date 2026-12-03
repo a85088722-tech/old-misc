@@ -832,11 +832,11 @@ const len=q=>{let p=DEPOT,L=0;for(const s of q){L+=tmin(p,s);p=s}return L+tmin(p
 function twoOpt(q){let b=q.slice(),imp=true,g=0;while(imp&&g++<50){imp=false;for(let i=0;i<b.length-1;i++)for(let k=i+1;k<b.length;k++){const n=b.slice(0,i).concat(b.slice(i,k+1).reverse(),b.slice(k+1));if(len(n)<len(b)-1e-9){b=n;imp=true}}}return b}
 function optimize(){
  ensureMatrix();
- if(S.mode==='pda'&&S.stops.some(s=>s.dn!=null)){const doneIds=S.order.filter(id=>{const s=byId(id);return s&&s.status!=='todo'});const todo=S.stops.filter(s=>s.status==='todo').sort((a,b)=>(a.dn??1e9)-(b.dn??1e9));S.order=doneIds.concat(todo.map(s=>s.id));for(const s of S.stops)if(!S.order.includes(s.id))S.order.push(s.id);userMoved=false;plan();return}
+ if(S.mode==='pda'&&S.stops.some(s=>s.dn!=null)){const doneIds=S.order.filter(id=>{const s=byId(id);return s&&s.status!=='todo'});const todo=S.stops.filter(s=>s.status==='todo').sort((a,b)=>(a.dn??1e9)-(b.dn??1e9));if(S.rev)todo.reverse();{const pi=todo.findIndex(x=>x.id===S.pin);if(pi>0)todo.unshift(...todo.splice(pi,1))}S.order=doneIds.concat(todo.map(s=>s.id));for(const s of S.stops)if(!S.order.includes(s.id))S.order.push(s.id);userMoved=false;plan();return}
  const todo=S.stops.filter(s=>s.status==='todo');
  const doneIds=S.order.filter(id=>{const s=byId(id);return s&&s.status!=='todo'});
  const start=doneIds.length?byId(doneIds[doneIds.length-1]):DEPOT;
- const seq=solveTour(start,todo,DEPOT);
+ const pin=todo.find(x=>x.id===S.pin);let seq;if(pin){const r=solveTour(pin,todo.filter(x=>x!==pin),DEPOT);if(S.rev)r.reverse();seq=[pin,...r]}else{seq=solveTour(start,todo,DEPOT);if(S.rev)seq.reverse()}
  S.order=doneIds.concat(seq.map(s=>s.id));
  for(const s of S.stops)if(!S.order.includes(s.id))S.order.push(s.id);
  userMoved=false;plan();
@@ -1137,7 +1137,7 @@ function stopPanel(s){const n=num(s.id),N=S.order.length;
   ${s.parcels&&s.parcels.length?`<div><span>N° colis</span><b class="mono">${s.parcels.map(esc).join('<br>')}</b></div>`:''}
     ${S.warn[s.id]&&s.status==='todo'?'<div><span></span><b style="color:var(--ko)">Arrivée prévue hors créneau</b></div>':''}
  </div>
- <button class="btn ghost danger" data-act="delstop" data-id="${s.id}">Supprimer cet arrêt</button><div class="segs">${segs}</div></div></div>`}
+ ${s.status==='todo'&&nextTodo()&&nextTodo().id!==s.id?`<button class="btn sec" style="margin-bottom:10px" data-act="first" data-id="${s.id}">⤒ Faire en premier</button>`:''}<button class="btn ghost danger" data-act="delstop" data-id="${s.id}">Supprimer cet arrêt</button><div class="segs">${segs}</div></div></div>`}
 function colisPanel(s){return `<div class="ov"><div class="panel"><div class="handle" style="margin-bottom:12px"></div><h3>Colis livrés</h3><div class="mut">Combien des ${s.colis} colis de cet arrêt sont livrés ? Le reste part en retour.</div>
  <div class="ctr">Livrés<div><button data-act="dec" aria-label="Moins">−</button><span id="cnt">${s.colis}</span><button data-act="inc" aria-label="Plus">+</button></div></div>
  <button class="btn" data-act="okc" data-id="${s.id}">${ic.box} <span id="okl">Tout est livré</span></button><button class="btn sec" data-act="close">Annuler</button></div></div>`}
@@ -1161,6 +1161,7 @@ function ohNote(){const n=S.stops.filter(s=>OW(s)).length;if(!S.stops.length)ret
 function viewOptions(){return `<div class="page"><div class="ph"><button class="fab" style="margin:0;background:var(--card2)" data-go="${S.running&&NAV.target&&NAV.route?'nav':'map'}" aria-label="Retour">${ic.back}</button><h2>Options de calcul</h2></div>
  <div class="mut">L'ordre se recalcule dès que tu choisis. La tournée se termine toujours au dépôt.</div>
  <div class="box">${MODES.map((m,i)=>`<button class="opt ${S.mode===m[0]?'on':''}" data-mode="${m[0]}"><span class="radio"></span><span><b>${m[1]}</b><p>${m[2]}</p></span><span class="gz">${i===0?ic.swap:ic.doc}</span></button>`).join('')}</div>
+ <h3 style="margin-top:22px">Sens de la tournée</h3><div class="box"><div class="field">Ordre des arrêts<div class="seg2"><button class="${!S.rev?'on':''}" ${S.rev?'data-act="rev"':''}>Normal</button><button class="${S.rev?'on':''}" ${!S.rev?'data-act="rev"':''}>Inversé</button></div></div><div class="sample" style="margin:6px 4px 0">Inversé : le dernier arrêt devient le premier (17, 16, 15…).</div></div>
  <h3 style="margin-top:22px">Ta journée</h3><div class="box"><label class="field">Heure de départ<input type="time" id="st" value="${S.start}"></label><button class="field" style="width:100%;text-align:left" data-go="veh"><span>Véhicule</span><b>${VEH[S.veh.t][0]} ›</b></button><label class="field">Temps par arrêt (min)<input type="number" id="per" min="1" max="20" value="${S.per}"></label><div class="field">Pause<div class="seg2"><button class="${S.pause&&S.pause.on?'on':''}" data-pz="1">Oui</button><button class="${!(S.pause&&S.pause.on)?'on':''}" data-pz="0">Non</button></div></div>${S.pause&&S.pause.on?`<label class="field">Heure de la pause<input type="time" id="pzAt" value="${S.pause.at||'12:00'}"></label><label class="field">Durée (min)<input type="number" id="pzDur" min="5" max="120" value="${S.pause.dur||30}"></label>`:''}</div>
  <h3 style="margin-top:22px">Affichage</h3><div class="box"><div class="field">Couleurs pour daltoniens<div class="seg2"><button class="${S.cb?'on':''}" data-cbset="1">Oui</button><button class="${!S.cb?'on':''}" data-cbset="0">Non</button></div></div><div class="field">Apparence<div class="seg2">${[['clair','Clair'],['sombre','Sombre'],['auto','Auto']].map(([k,l])=>`<button class="${S.theme===k?'on':''}" data-thm="${k}">${l}</button>`).join('')}</div></div><div class="field">Voix du GPS<div class="seg2"><button class="${!S.mute?'on':''}" data-voice="1">Oui</button><button class="${S.mute?'on':''}" data-voice="0">Non</button></div></div></div>
  <button class="btn" data-act="applyopt">Recalculer la tournée</button><div class="sample">Chaque arrêt garde ses horaires dans sa fiche.</div></div>`}
@@ -1222,7 +1223,7 @@ function mfLoadImg(src){return new Promise((ok,ko)=>{const im=new Image();im.onl
 function mfApply(replace){const items=MF.list();if(!items.length)return;
  const type=n=>/pharma/i.test(n)?'Pharmacie':/repos|cabinet|clinique|h[oô]pital|centre|m[ée]dical|cbmi|sprl|\bsrl\b|\bsa\b|\bbv\b|soci[ée]t[ée]|entreprise|garage/i.test(n)?'Entreprise':/boulang|boucher|magasin|shop|restaurant|caf[ée]|librairie|commerce/i.test(n)?'Commerce':'Particulier';
  const add=items.map(it=>({id:S.nid++,name:it.name||it.addr,type:type(it.name||''),addr:it.addr,cp:it.cp,v:it.v,lat:it.lat,lon:it.lon,colis:it.colis,parcels:[...it.parcels],dn:it.dn??null,win:it.win||null,open:null,note:'',place:'',status:'todo',liv:0}));
- if(replace){S.stops=add;S.order=[];S.running=false;S.loaded={}}else{S.stops.push(...add)}
+ if(replace){S.stops=add;S.order=[];S.running=false;S.loaded={};S.pin=null;S.rev=false}else{S.stops.push(...add)}
  MX=null;LEGS={};S.day=TODAY;if(CAP){CAP.stop();CAP=null}MF.reset();optimize();S.view='map';userMoved=false;render()}
 /* ---------- scan d'un colis ---------- */
 const pnorm=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
@@ -1353,10 +1354,12 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-act],[data
  else if(a==='big'){if(sheetDragged){sheetDragged=false;return}S.sheet=S.sheet==='min'?'mid':S.sheet==='mid'?'full':'min';render()}
  else if(a==='addfocus'){S.sheet='full';ov='';render();setTimeout(()=>{const q=$('#q');if(q)q.focus()},60)}
  else if(a==='delstop'){if(t.dataset.sure){S.stops=S.stops.filter(x=>x.id!==id);S.order=S.order.filter(x=>x!==id);if(S.loaded)delete S.loaded[id];LEGS={};ov='';if(!S.stops.length)S.running=false;optimize();render()}else{t.dataset.sure='1';t.textContent='Appuie encore pour confirmer la suppression';t.style.background='#3d2608'}}
- else if(a==='demo'){S.stops=SAMPLE.map(s=>({...s,open:null,status:'todo',liv:0}));S.order=[];S.day=TODAY;S.running=false;S.loaded={};LEGS={};ov='';optimize();render()}
+ else if(a==='demo'){S.stops=SAMPLE.map(s=>({...s,open:null,status:'todo',liv:0}));S.order=[];S.pin=null;S.rev=false;S.day=TODAY;S.running=false;S.loaded={};LEGS={};ov='';optimize();render()}
  else if(a==='keepday'){S.day=TODAY;ov='';render()}
  else if(a==='fitall'){userMoved=false;mapOverview()}
  else if(a==='sat'){S.sat=!S.sat;carte.sat=S.sat;save();render()}
+ else if(a==='first'){S.pin=id;LEGS={};optimize();ov='';toast=`<div class="toast"><div class="tr">${ic.swap} ${esc(s.name||s.addr)} est maintenant l'arrêt n°${num(id)}</div></div>`;clearTimeout(afterDone.t);afterDone.t=setTimeout(()=>{toast=null;$('#ovl').innerHTML=ov},3500);render()}
+ else if(a==='rev'){S.rev=!S.rev;LEGS={};optimize();render()}
  else if(a==='reopt'){ov='';const b=tourMin(S.order);optimize();optToast(b);render()}
  else if(a==='start'){S.running=true;{const P=punch();if(!P.depart){P.depart=nowHM();S.start=P.depart}}optimize();const n=nextTodo();if(n)openStop(n.id)}
  else if(a==='resume'){const n=nextTodo();if(n)openStop(n.id)}
