@@ -691,6 +691,16 @@ html #view .spill{background:#fff;color:#222;border-radius:20px;box-shadow:0 6px
 html #view .simtag{border-radius:16px}
 html #view .nattr{position:absolute;left:0;right:0;bottom:max(1px,calc(env(safe-area-inset-bottom) / 2 - 5px));z-index:4;text-align:center;font-size:8px;font-weight:600;color:#8890a0;background:none;padding:0;opacity:.7;pointer-events:none}
 .hid{display:none!important}
+/* bandeau trafic en navigation */
+.tfwrap{position:absolute;left:10px;right:62px;top:calc(var(--ct,118px) + 10px + env(safe-area-inset-top));z-index:5}
+.tfwrap:empty{display:none}
+.tfban{background:#fff;color:#222;border-radius:20px;padding:12px 12px 12px 12px;box-shadow:0 10px 28px #0003;display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;align-items:center;animation:toastIn .45s var(--spring,ease)}
+.tfi{width:40px;height:40px;border-radius:50%;background:#fff0dc;color:#ff9500;display:grid;place-items:center}
+.tft b{display:block;font-size:15px;line-height:1.2}.tft small{display:block;color:#666;font-size:12.5px;margin-top:2px}
+.tfx{width:30px;height:30px;border-radius:50%;background:#f0f1f5;color:#555;font-size:13px}
+.tfb{grid-column:1/-1;display:flex;gap:8px;margin-top:8px}
+.tfb button{flex:1;height:42px;border-radius:14px;background:#eef0f5;color:#222;font-weight:700;font-size:14px}
+.tfb .pri{background:#5b5ff6;color:#fff;box-shadow:0 6px 16px #5b5ff655}
 </style>
 </head>
 <body>
@@ -1183,7 +1193,7 @@ function viewNav(){const s=NAV.target;if(!s){S.view='map';return viewMap()}
  return `${S.drive?driveHtml(s):''}<div class="ncard" id="nvT"><div class="ti">${ARW.droit}</div><div class="tx"><div class="s">Calcul de l'itinéraire…</div></div></div>
  <button class="nx" id="nvX" data-act="quitnav" aria-label="Quitter le GPS">${ic.x}</button>
  <button class="simtag" id="nvG" data-act="simtoggle"><i></i>…</button>
- <div class="radb" id="nvRad"></div><div class="nwarn" id="nvW"></div>
+ <div class="radb" id="nvRad"></div><div class="nwarn" id="nvW"></div><div class="tfwrap" id="nvTf">${tfHtml()}</div>
  ${NAV.views?navViewsHtml():''}<div class="nside"><button class="nb" data-nv="open" aria-label="Vue de la carte">${ic.layers.replace('width="28" height="28"','width="22" height="22"')}</button><button class="nb" data-act="drive" aria-label="Mode conduite">${wheelIc}</button><button class="nb" data-act="radar" aria-label="Signaler un radar">${camIc.replace('<svg ','<svg width="22" height="22" ')}</button><button class="nb" id="nvM" data-act="mute" aria-label="Son">${S.mute?ic.mute:ic.sound}</button><button class="nb" id="nvC" data-act="recenter" aria-label="Recentrer">${ic.loc}</button><button class="nb" data-act="nmore" aria-label="Plus d'options"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button></div>
  ${NAV.more?`<div class="nmore"><button data-nv="open">${ic.compass.replace('width="30" height="30"','width="20" height="20"')} Vue de la carte</button><button data-act="layer">${ic.layers.replace('width="28" height="28"','width="20" height="20"')} ${S.navDark?'Carte de jour':'Carte de nuit'}</button>${s.dep?'':`<button data-n7="memhere">${pinIc.replace('<svg ','<svg width="20" height="20" ')} Je suis garé ici (mémoriser)</button>`}<button data-n7="avoid">${noIc} Éviter cette rue</button><button data-act="skip" data-id="${s.id}">${ic.skip.replace('width="26" height="26"','width="20" height="20"')} Passer cet arrêt</button><button data-open="${s.id}">${ic.clock.replace('width="26" height="26"','width="20" height="20"')} Fiche</button>${NAV.mode==='sim'?`<button data-act="simtoggle">▶ ${NAV.simPause?'Reprendre la simulation':'Mettre la simulation en pause'}</button>`:''}<button data-go="options">${ic.gear.replace('width="22" height="22"','width="20" height="20"')} Réglages</button></div>`:''}
  <span class="nattr">© OpenStreetMap</span><div class="nsheet${NAV.open?' open':''}" id="nvSh"><div class="nfloat"><div class="speed"><b id="nvS">0</b><small>km/h</small></div><div class="lim" id="nvL"></div><div class="spill" id="nvN"></div></div>
@@ -1681,8 +1691,32 @@ function applyTraffic(incs){const list=[],over=[];let n=0,cl=0;
  const sig=list.map(t=>t.segs.length+':'+Math.round(t.f===Infinity?99:t.f*10)).join(',');TRAF.n=n;TRAF.closed=cl;
  carte.traffic=over;carte.redraw();if(sig===TRAF.sig)return;TRAF.sig=sig;
  routeur.setTraffic(list);MX=null;LEGS={};
- if(S.view==='nav'&&NAV.target&&NAV.route){const p0=NAV.lastPos&&NAV.mode==='gps'?NAV.lastPos:NAV.pos;if(p0)planNav({u:p0.u,v:p0.v,avoidFast:false,h:NAV.hs},false,true)}
+ if(S.view==='nav'&&NAV.target&&NAV.route)navTraffic();
  else render()}
+/* en navigation : prévenir d'un bouchon sur le trajet et proposer un autre chemin */
+const mn=s=>Math.max(1,Math.round(s/60));
+function navTraffic(){const r=NAV.route,p0=NAV.lastPos&&NAV.mode==='gps'?NAV.lastPos:NAV.pos;if(!r||!p0)return;
+ const cur=routeur.routeCost(r,NAV.k||0),delay=cur.t-cur.free,from={u:p0.u,v:p0.v,avoidFast:false,h:NAV.hs};
+ if(cur.closed){NAV.tf={kind:'closed'};beep(2,740);say('Route fermée sur ton trajet. Nouvel itinéraire.');planNav(from,false,true);navTfDom();setTimeout(()=>{if(NAV.tf&&NAV.tf.kind==='closed'){NAV.tf=null;navTfDom()}},12000);return}
+ if(Date.now()<(NAV.tfKeep||0))return;
+ const alt=routeur.route(from,P(NAV.target)),gain=alt?cur.t-alt.time:0;
+ if(alt&&gain>=120){NAV.tf={kind:'alt',delay:Math.max(0,delay),gain};beep(2,740);
+  say(delay>=60?`Bouchon sur ton trajet, ${mn(delay)} minutes de retard. Un autre chemin te fait gagner ${mn(gain)} minutes.`:`Un chemin plus rapide est disponible : ${mn(gain)} minutes de gagnées.`);navTfDom();return}
+ if(delay>=120){const k=mn(delay);if(NAV.tfLast!==k){NAV.tfLast=k;NAV.tf={kind:'info',delay};say(`Bouchon sur ton trajet : ${k} minutes de retard.`);navTfDom();
+  setTimeout(()=>{if(NAV.tf&&NAV.tf.kind==='info'){NAV.tf=null;navTfDom()}},12000)}}
+ else if(NAV.tf&&NAV.tf.kind==='info'){NAV.tf=null;navTfDom()}}
+function tfHtml(){const t=NAV.tf;if(!t)return '';
+ const ic='<span class="tfi"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2.5 20h19z"/><path d="M12 10v4M12 17.2v.1"/></svg></span>';
+ if(t.kind==='closed')return `<div class="tfban">${ic}<div class="tft"><b>Route fermée sur ton trajet</b><small>Nouvel itinéraire calculé</small></div></div>`;
+ if(t.kind==='info')return `<div class="tfban">${ic}<div class="tft"><b>Bouchon sur ton trajet : +${mn(t.delay)} min</b><small>Pas de chemin plus rapide pour l'instant</small></div><button class="tfx" data-tf="x" aria-label="Fermer">✕</button></div>`;
+ return `<div class="tfban">${ic}<div class="tft"><b>${t.delay>=60?`Bouchon sur ton trajet : +${mn(t.delay)} min`:'Chemin plus rapide trouvé'}</b><small>Autre chemin : ${mn(t.gain)} min de gagnées</small></div>
+  <div class="tfb"><button data-tf="keep">Garder mon trajet</button><button class="pri" data-tf="take">Prendre</button></div></div>`}
+function navTfDom(){const e=document.getElementById('nvTf');if(e)e.innerHTML=tfHtml()}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-tf]');if(!t)return;const a=t.dataset.tf,p0=NAV.lastPos&&NAV.mode==='gps'?NAV.lastPos:NAV.pos;
+ if(a==='take'&&p0){NAV.tf=null;say('Nouvel itinéraire');planNav({u:p0.u,v:p0.v,avoidFast:false,h:NAV.hs},false,true)}
+ else if(a==='keep'){NAV.tf=null;NAV.tfKeep=Date.now()+10*60e3}
+ else NAV.tf=null;
+ navTfDom()});
 function trafOff(){routeur.setTraffic(null);carte.traffic=[];carte.redraw();TRAF.sig='';MX=null;LEGS={}}
 setInterval(()=>{if(S.ttOn&&(S.running||S.view==='nav'))trafic()},30e3);
 document.addEventListener('click',e=>{const t=e.target.closest('[data-tt]');if(!t)return;const a=t.dataset.tt;

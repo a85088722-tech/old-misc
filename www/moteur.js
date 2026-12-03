@@ -615,6 +615,16 @@ class Routeur {
       }
     }
   }
+  _trf(i, dir) { const f = this.trF && this.trF.get(i * 2 + dir); return !f ? 1 : f === Infinity ? 10 : f; }
+  routeCost(r, k0) { // temps restant d'un itinéraire avec le trafic actuel, et sans trafic
+    let t = 0, free = 0, closed = false;
+    for (let k = Math.max(1, (k0 || 0) + 1); k < r.pts.length; k++) {
+      const st = r.steps[r.segAt[k]], i = st.seg, dt = (r.cum[k] - r.cum[k - 1]) / (this.vs[i] / 3.6), f = this.trF && this.trF.get(i * 2 + st.dir);
+      if (f === Infinity && r.cum[k] - r.cum[k - 1] > 0) closed = true;
+      t += dt * this._trf(i, st.dir); free += dt;
+    }
+    return { t, free, closed };
+  }
   freeTime(i) { return this.sl[i] / 10 / ((this.vs[i] || 30) / 3.6); }
   setTraffic(list) { // [{segs:[[i,dir]], f}] ; f = Infinity pour une route fermée
     this.trF = new Map();
@@ -770,7 +780,7 @@ class Routeur {
       if (si > 0) junction.push(pts.length - 1);
       for (const q of p) push(q, si);
     });
-    const tcum = []; { let t = 0; for (let k = 0; k < pts.length; k++) { if (k) { const i = steps[segAt[k]].seg; t += (cum[k] - cum[k - 1]) / (this.vs[i] / 3.6); } tcum.push(t); } }
+    const tcum = []; { let t = 0; for (let k = 0; k < pts.length; k++) { if (k) { const st = steps[segAt[k]], i = st.seg; t += (cum[k] - cum[k - 1]) / (this.vs[i] / 3.6) * this._trf(i, st.dir); } tcum.push(t); } }
     const r = { pts, cum, tcum, len: cum[cum.length - 1] || 0, time: tcum[tcum.length - 1] || time, steps, segAt };
     r.man = this._maneuvers(r, junction);
     return r;
