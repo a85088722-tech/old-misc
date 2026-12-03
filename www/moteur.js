@@ -303,7 +303,7 @@ class Carte {
     this._me();
   }
   _drawRoute(st) {
-    const r = this.route; if (!r) return; const ctx = this.ctx, s = this.s;
+    const r = this.route || {}; const ctx = this.ctx, s = this.s; if (!this.route && !(this.traffic && this.traffic.length)) return;
     const wpx = Math.max(4, Math.min(11, 8 * 2 ** ((this.z - 16) / 2)));
     const draw = (pts, color, px) => {
       if (!pts || pts.length < 2) return;
@@ -312,6 +312,9 @@ class Carte {
       ctx.setTransform(...this._mat(ox, oy)); ctx.strokeStyle = color; ctx.lineWidth = px / s; ctx.stroke(p);
     };
     for (const leg of r.done || []) draw(leg, st.done, wpx * .8);
+    for (const t of this.traffic || []) { // trafic en direct : orange = ralenti, gris foncé pointillé = fermé
+      if (t.closed) { ctx.setLineDash([6 / s, 5 / s]); draw(t.pts, '#2b2f36', wpx + 2); ctx.setLineDash([]); } else draw(t.pts, '#ff9500d9', wpx + 2);
+    }
     for (const leg of r.todo || []) draw(leg, st.routeC, wpx + 3);
     for (const leg of r.todo || []) draw(leg, st.route, wpx);
     if (r.active) { draw(r.active, st.routeC, wpx + 4); draw(r.active, st.route, wpx + 1); }
@@ -561,7 +564,7 @@ class Routeur {
     // rues à éviter (repérées par leurs extrémités : les numéros changent quand on ajoute une province)
     if (this.avoidKeys) this.avoid = new Set(this.segsOf(this.avoidKeys));
     // temps de parcours (s)
-    this.tt = new Float32Array(nS); this.vs = new Float32Array(nS);
+    this.tt = new Float32Array(nS); this.tb = new Float32Array(nS); this.vs = new Float32Array(nS);
     this.setVehicle(this.veh || {});
     this.dist = new Float64Array(nN); this.len = new Float64Array(nN); this.prev = new Int32Array(nN); this.stamp = new Uint32Array(nN); this.gen = 0;
   }
@@ -604,7 +607,47 @@ class Routeur {
       const banned = (h && this.sh[i] && this.sh[i] < h) || (w && this.sw[i] && this.sw[i] < w) || (v.heavy && (this.sf[i] & 16));
       const av = this.avoid && this.avoid.has(i);
       this.tt[i] = banned ? Infinity : this.sl[i] / 10 / (sp / 3.6) * (av ? 25 : 1) + (av ? 300 : 0);
+      this.tb[i] = this.tt[i];
+      if (this.trF && !banned) { // trafic en direct : bouchon = plus lent, route fermée = presque interdit
+        const tf = f => f === Infinity ? this.tt[i] * 40 + 1800 : this.tt[i] * f;
+        const f0 = this.trF.get(i * 2), f1 = this.trF.get(i * 2 + 1);
+        const b = this.tt[i]; if (f1) this.tb[i] = tf(f1); if (f0) this.tt[i] = tf(f0); if (!f1) this.tb[i] = b;
+      }
     }
+  }
+  freeTime(i) { return this.sl[i] / 10 / ((this.vs[i] || 30) / 3.6); }
+  setTraffic(list) { // [{segs:[[i,dir]], f}] ; f = Infinity pour une route fermée
+    this.trF = new Map();
+    for (const t of list || []) for (const [i, d] of t.segs) { const k = i * 2 + d; this.trF.set(k, Math.max(this.trF.get(k) || 1, t.f)); }
+    if (!this.trF.size) this.trF = null;
+    this.setVehicle(this.veh || {});
+  }
+  matchLine(pts) { // tronçons qui suivent une ligne (points monde), avec leur sens
+    const out = new Map(); if (!this.grid || !pts || !pts.length) return [];
+    const C = 1024, tol = 16 / MPU, one = pts.length === 1;
+    const test = (x, y, dx, dy) => {
+      const cx0 = Math.floor(x / C), cy0 = Math.floor(y / C), seen = new Set();
+      for (let cx = cx0 - 1; cx <= cx0 + 1; cx++) for (let cy = cy0 - 1; cy <= cy0 + 1; cy++) {
+        const a = this.grid.get(cx * 65536 + cy); if (!a) continue;
+        for (const i of a) {
+          if (seen.has(i)) continue; seen.add(i); const P = this.segPts(i, 0);
+          for (let q = 1; q < P.length; q++) {
+            const ax = P[q - 1][0] - this.OX, ay = P[q - 1][1] - this.OY, ex = P[q][0] - P[q - 1][0], ey = P[q][1] - P[q - 1][1], l2 = ex * ex + ey * ey; if (!l2) continue;
+            const t = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / l2)); if (Math.hypot(x - ax - t * ex, y - ay - t * ey) > (one ? tol * 2 : tol)) continue;
+            if (one) { out.set(i * 2, [i, 0]); out.set(i * 2 + 1, [i, 1]); break; }
+            const cos = (ex * dx + ey * dy) / Math.sqrt(l2); if (Math.abs(cos) < .7) continue;
+            const d = cos > 0 ? 0 : 1; out.set(i * 2 + d, [i, d]); break;
+          }
+        }
+      }
+    };
+    if (one) { test(pts[0][0] - this.OX, pts[0][1] - this.OY, 0, 0); return [...out.values()]; }
+    for (let k = 1; k < pts.length; k++) {
+      const [u0, v0] = pts[k - 1], [u1, v1] = pts[k], L = Math.hypot(u1 - u0, v1 - v0); if (!L) continue;
+      const n = Math.max(1, Math.ceil(L * MPU / 20)), dx = (u1 - u0) / L, dy = (v1 - v0) / L;
+      for (let s = 0; s <= n; s++) test(u0 + (u1 - u0) * s / n - this.OX, v0 + (v1 - v0) * s / n - this.OY, dx, dy);
+    }
+    return [...out.values()];
   }
   segPts(i, dir) { // points monde (absolus) du tronçon dans le sens dir
     const a = this.sa[i], b = this.sb[i], pts = [[this.nx[a] + this.OX, this.ny[a] + this.OY]];
@@ -677,7 +720,7 @@ class Routeur {
       if (f - h(n) > dn + 1e-6) continue;
       const e = endMap.get(n); if (e && dn + e[1] < best) { best = dn + e[1]; bestEnd = { node: n, e }; }
       for (let k = this.st[n]; k < this.st[n + 1]; k++) {
-        const code = this.adj[k], i = code >> 1; if (this.tt[i] === Infinity) continue; const m = code & 1 ? this.sa[i] : this.sb[i], nd = dn + this.tt[i];
+        const code = this.adj[k], i = code >> 1, c = code & 1 ? this.tb[i] : this.tt[i]; if (c === Infinity) continue; const m = code & 1 ? this.sa[i] : this.sb[i], nd = dn + c;
         if (S[m] !== gen || nd < D[m]) { S[m] = gen; D[m] = nd; Lm[m] = Lm[n] + this.sl[i] / 10; P[m] = code; H.push(nd + h(m), m); }
       }
     }

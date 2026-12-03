@@ -1131,7 +1131,7 @@ function viewIA(){return `<div class="page"><div class="ph"><button class="rbtn"
  <button class="btn" data-act="aisave">Enregistrer et tester</button><div id="aires" class="mut" style="margin-top:10px;text-align:center">${S.aiModel?`Modèle utilisé : ${esc(S.aiModel)}`:''}</div>
  ${aiOn()?`<button class="btn sec" style="color:#ffb547" data-act="aioff">Désactiver la recherche IA</button>`:''}
  <div class="box" style="padding:4px 16px 14px;font-size:14px;line-height:1.5;margin-top:22px"><p><b>Où trouver la clé ?</b> Sur aistudio.google.com → « Get API key » → « Create API key ». L'app essaie d'abord l'API Gemini, puis Vertex AI si besoin.</p><p>La clé reste uniquement dans ce téléphone : elle n'est pas dans le code de l'app et personne d'autre ne la voit. Si tu installes Casario sur le téléphone d'un chauffeur, il faudra la saisir aussi chez lui.</p></div></div>`}
-function keepSet(){const K={};for(const k of ['cb','hist','zones','mode','mapStyle','mute','veh','perRow','depot','theme','aiKey','aiModel','aiKind','aiUrl','plate','start','per','v3','sheet','navDark','acct','radars','spAlert','spTol','radOn','retDep','drive','mem','avoid','pause','sideOn','radImp','navView','navZoom','navLight'])if(S[k]!==undefined)K[k]=S[k];return K}
+function keepSet(){const K={};for(const k of ['cb','hist','zones','mode','mapStyle','mute','veh','perRow','depot','theme','aiKey','aiModel','aiKind','aiUrl','plate','start','per','v3','sheet','navDark','acct','radars','spAlert','spTol','radOn','retDep','drive','mem','avoid','pause','sideOn','radImp','navView','navZoom','navLight','ttKey','ttOn'])if(S[k]!==undefined)K[k]=S[k];return K}
 const nowHM=()=>{const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
 function punch(){if(!S.punch||S.punch.day!==TODAY)S.punch={day:TODAY};return S.punch}
 const PT=[['triage','Début du triage','Tri des colis au dépôt'],['charge','Début du chargement','Chargement de la camionnette'],['depart','Départ de la tournée','Sert d\'heure de départ pour calculer la tournée'],['retour','Retour au dépôt','Fin réelle de la journée']];
@@ -1332,7 +1332,7 @@ function menu(){const z=S.zones.length;return `<div class="menu" data-close="1">
  <button class="mi" data-go="pointage">${ic.clock} Pointage<span class="r">${esc(S.plate||'')}</span></button><button class="mi" data-go="manifest">${ic.doc} Scanner le manifeste</button><button class="mi" data-go="scan">${ic.bar} Scanner un colis</button><button class="mi" data-go="load">${ic.box} Ordre de chargement</button><button class="mi" data-act="reopt">${ic.swap} Recalculer l'ordre</button>
  <button class="mi" data-act="finish">${ic.ok} Terminer la tournée</button><button class="mi" data-act="reset" style="color:#ffb547">${ic.x} Nouvelle tournée</button>
  <div class="mh">Réglages</div>
- <button class="mi" data-go="depot">${ic.home} Dépôt<span class="r">${esc(DEPOT.addr)}</span></button><button class="mi" data-go="zone">${ic.zone} Ma zone<span class="r">${z} code${z>1?'s postaux':' postal'}</span></button><button class="mi" data-go="veh">${ic.box} Véhicule<span class="r">${VEH[S.veh.t][0]}</span></button><button class="mi" data-go="options">${ic.sliders} Options de calcul</button><button class="mi" data-go="vitesse">${camIc.replace('<svg ','<svg width="22" height="22" ')} Vitesse et radars<span class="r">${S.spAlert!==false?'Alerte':'Off'}</span></button><button class="mi" data-go="avoid">${noIc} Rues et adresses<span class="r">${(S.avoid||[]).length+Object.keys(S.mem||{}).length||''}</span></button><button class="mi" data-go="ia">${ic.spark} Recherche IA<span class="r">${aiOn()?'Activée':'Désactivée'}</span></button><button class="mi" data-act="cbtoggle">${ic.eye} Couleurs daltoniens<span class="r">${S.cb?'Activées':'Non'}</span></button><button class="mi" data-act="thmcycle">${ic.sun} Apparence<span class="r">${{auto:'Automatique',clair:'Clair',sombre:'Sombre'}[S.theme]}</span></button>
+ <button class="mi" data-go="depot">${ic.home} Dépôt<span class="r">${esc(DEPOT.addr)}</span></button><button class="mi" data-go="zone">${ic.zone} Ma zone<span class="r">${z} code${z>1?'s postaux':' postal'}</span></button><button class="mi" data-go="veh">${ic.box} Véhicule<span class="r">${VEH[S.veh.t][0]}</span></button><button class="mi" data-go="options">${ic.sliders} Options de calcul</button><button class="mi" data-go="vitesse">${camIc.replace('<svg ','<svg width="22" height="22" ')} Trafic, vitesse et radars<span class="r">${S.ttOn&&S.ttKey?'Trafic en direct':S.spAlert!==false?'Alerte':'Off'}</span></button><button class="mi" data-go="avoid">${noIc} Rues et adresses<span class="r">${(S.avoid||[]).length+Object.keys(S.mem||{}).length||''}</span></button><button class="mi" data-go="ia">${ic.spark} Recherche IA<span class="r">${aiOn()?'Activée':'Désactivée'}</span></button><button class="mi" data-act="cbtoggle">${ic.eye} Couleurs daltoniens<span class="r">${S.cb?'Activées':'Non'}</span></button><button class="mi" data-act="thmcycle">${ic.sun} Apparence<span class="r">${{auto:'Automatique',clair:'Clair',sombre:'Sombre'}[S.theme]}</span></button>
  <button class="mi" data-go="carte" id="offmi">${ic.dl}<span style="flex:1">${offLabel()}</span></button>
  <div class="mh">Autres</div>
  <button class="mi" data-go="history">${ic.chart} Historique</button><button class="mi" data-act="demo">${ic.zone} Charger un exemple</button>
@@ -1653,8 +1653,48 @@ function driveHtml(s){return `<div class="drv"><div class="dv-top" id="dvTop"><d
  <div class="dv-btns"><button class="rd" data-act="radar">${camIc}Radar</button><button class="ok" data-act="${s.dep?'depok':'okp'}" data-id="${s.id}">${ic.ok}${s.dep?'Au dépôt':'Livré'}</button><button class="ex" data-act="drive">${wheelIc}Carte</button></div></div></div>`}
 function driveDom(m,d,street,arrived){const q=id=>document.getElementById(id);if(!q('dvD'))return;
  q('dvTop').classList.toggle('arr',!!arrived);q('dvA').innerHTML=arrived?ARW.arrive:manIcon(m);q('dvD').textContent=arrived?'Arrivé':fdist(d);q('dvN').textContent=arrived?(NAV.target.name+' · '+NAV.target.addr):street}
-function viewVitesse(){const t=S.spTol??3;return `<div class="page"><div class="ph"><button class="rbtn" data-go="map" aria-label="Retour">${ic.back}</button><h2>Vitesse et radars</h2></div>
- <div class="box"><div class="field">Alerte de vitesse<div class="seg2"><button class="${S.spAlert!==false?'on':''}" data-vr="sp1">Oui</button><button class="${S.spAlert===false?'on':''}" data-vr="sp0">Non</button></div></div>
+/* ---------- trafic en direct (TomTom, offre gratuite) : bouchons et routes fermées autour de la tournée ---------- */
+const TRAF={at:0,ok:0,n:0,closed:0,err:'',busy:false};
+async function getJSON(url){const C=window.Capacitor,H=C&&C.isNativePlatform&&C.isNativePlatform()&&C.Plugins&&C.Plugins.CapacitorHttp;
+ if(H){const r=await H.get({url,headers:{Accept:'application/json'}});if(r.status>=400)throw new Error('HTTP '+r.status);return typeof r.data==='string'?JSON.parse(r.data):r.data}
+ const r=await fetch(url);if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}
+function trafBox(){const pts=[];if(HERE&&Date.now()-HERE.t<6e5)pts.push(HERE);const todo=S.order.map(byId).filter(x=>x&&x.status==='todo');
+ for(const x of todo.slice(0,8))pts.push(x);if(!pts.length)pts.push(DEPOT);
+ const box=L=>{let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;for(const p of L){a=Math.min(a,p.lon);c=Math.max(c,p.lon);b=Math.min(b,p.lat);d=Math.max(d,p.lat)}return[a-.03,b-.02,c+.03,d+.02]};
+ const km2=B=>(B[2]-B[0])*111*Math.cos((B[1]+B[3])/2*Math.PI/180)*(B[3]-B[1])*111;
+ let n=pts.length,B=box(pts);while(km2(B)>9000&&n>1){n--;B=box(pts.slice(0,n))}return B.map(x=>x.toFixed(5)).join(',')}
+async function trafic(force){if(!S.ttOn||!S.ttKey||!GRAPH||TRAF.busy)return;if(!force&&Date.now()-TRAF.at<240e3)return;if(navigator.onLine===false){TRAF.err='Pas de réseau';return}
+ TRAF.busy=true;TRAF.at=Date.now();
+ try{const fields='{incidents{type,geometry{type,coordinates},properties{iconCategory,magnitudeOfDelay,delay,length,from,to}}}';
+  const url=`https://api.tomtom.com/traffic/services/5/incidentDetails?key=${encodeURIComponent(S.ttKey.trim())}&bbox=${trafBox()}&fields=${encodeURIComponent(fields)}&language=fr-FR&timeValidityFilter=present`;
+  const j=await getJSON(url);applyTraffic((j&&j.incidents)||[]);TRAF.ok=Date.now();TRAF.err=''}
+ catch(e){TRAF.err=/401|403/.test(e.message)?'Clé refusée par TomTom':/429/.test(e.message)?'Limite gratuite du jour atteinte':'Trafic indisponible ('+e.message+')'}
+ TRAF.busy=false;if(S.view==='vitesse')render()}
+function applyTraffic(incs){const list=[],over=[];let n=0,cl=0;
+ for(const it of incs){const g=it.geometry,p=it.properties||{};if(!g||!g.coordinates)continue;
+  const cat=p.iconCategory,closed=cat===8,slow=!closed&&((p.delay||0)>30||(p.magnitudeOfDelay>=1&&p.magnitudeOfDelay<=3&&[1,6,7,9,14].includes(cat)));if(!closed&&!slow)continue;
+  const co=g.type==='Point'?[g.coordinates]:g.coordinates,pts=co.map(c=>[M.lon2u(c[0]),M.lat2v(c[1])]);
+  const segs=routeur.matchLine(pts);if(!segs.length)continue;
+  let f=Infinity;if(!closed){const base=segs.reduce((a,[i])=>a+routeur.freeTime(i),0)/Math.max(1,new Set(segs.map(x=>x[1])).size);
+   f=p.delay>0&&base>0?(base+p.delay)/base:({1:1.3,2:1.8,3:3}[p.magnitudeOfDelay]||1.3);f=Math.max(1.05,Math.min(12,f))}
+  list.push({segs,f});if(pts.length>1)over.push({pts,closed});closed?cl++:n++}
+ const sig=list.map(t=>t.segs.length+':'+Math.round(t.f===Infinity?99:t.f*10)).join(',');TRAF.n=n;TRAF.closed=cl;
+ carte.traffic=over;carte.redraw();if(sig===TRAF.sig)return;TRAF.sig=sig;
+ routeur.setTraffic(list);MX=null;LEGS={};
+ if(S.view==='nav'&&NAV.target&&NAV.route){const p0=NAV.lastPos&&NAV.mode==='gps'?NAV.lastPos:NAV.pos;if(p0)planNav({u:p0.u,v:p0.v,avoidFast:false,h:NAV.hs},false,true)}
+ else render()}
+function trafOff(){routeur.setTraffic(null);carte.traffic=[];carte.redraw();TRAF.sig='';MX=null;LEGS={}}
+setInterval(()=>{if(S.ttOn&&(S.running||S.view==='nav'))trafic()},30e3);
+document.addEventListener('click',e=>{const t=e.target.closest('[data-tt]');if(!t)return;const a=t.dataset.tt;
+ if(a==='on'){S.ttOn=true;save();trafic(true)}else if(a==='off'){S.ttOn=false;save();trafOff()}
+ else if(a==='save'){const v=($('#ttk')||{}).value||'';S.ttKey=v.trim();if(S.ttKey&&S.ttOn==null)S.ttOn=true;save();trafic(true)}
+ else if(a==='test'){trafic(true)}
+ render()});
+function viewVitesse(){const t=S.spTol??3;return `<div class="page"><div class="ph"><button class="rbtn" data-go="map" aria-label="Retour">${ic.back}</button><h2>Trafic, vitesse et radars</h2></div>
+ <h3>Trafic en direct</h3><div class="box"><div class="field">Bouchons et routes fermées<div class="seg2"><button class="${S.ttOn?'on':''}" data-tt="on">Oui</button><button class="${!S.ttOn?'on':''}" data-tt="off">Non</button></div></div>
+ <div class="field" style="display:block"><b style="display:block">Clé TomTom</b><small class="mut">Gratuite sur developer.tomtom.com. Elle reste dans ton téléphone.</small><div style="display:flex;gap:8px;margin-top:10px"><input id="ttk" type="password" autocomplete="off" placeholder="Colle ta clé ici" value="${esc(S.ttKey||'')}" style="flex:1;min-width:0"><button class="chip" data-tt="save">Enregistrer</button></div></div>
+ <div class="field" style="display:block"><small class="mut">${!S.ttKey?'Aucune clé enregistrée.':TRAF.busy?'Mise à jour…':TRAF.err?esc(TRAF.err):TRAF.ok?`Mis à jour à ${fmt(new Date(TRAF.ok).getHours()*60+new Date(TRAF.ok).getMinutes())} : ${TRAF.n} ralentissement${TRAF.n>1?'s':''}, ${TRAF.closed} route${TRAF.closed>1?'s':''} fermée${TRAF.closed>1?'s':''} autour de ta tournée.`:'Pas encore de mise à jour.'}</small>${S.ttKey?' <button class="lnk" data-tt="test">Mettre à jour</button>':''}</div></div>
+ <h3 style="margin-top:22px">Vitesse</h3><div class="box"><div class="field">Alerte de vitesse<div class="seg2"><button class="${S.spAlert!==false?'on':''}" data-vr="sp1">Oui</button><button class="${S.spAlert===false?'on':''}" data-vr="sp0">Non</button></div></div>
  <div class="field" style="display:block"><b style="display:block">Marge avant l'alerte</b><small class="mut">Le compteur devient rouge et bipe au-delà de la limite + cette marge.</small><div class="seg2" style="margin-top:10px">${[0,3,5,10].map(v=>`<button class="${t===v?'on':''}" data-vr="tol${v}">+${v}</button>`).join('')}</div></div>
  <div class="field">Alerte radars<div class="seg2"><button class="${S.radOn!==false?'on':''}" data-vr="rd1">Oui</button><button class="${S.radOn===false?'on':''}" data-vr="rd0">Non</button></div></div>
  <div class="field">Retour au dépôt après le dernier arrêt<div class="seg2"><button class="${S.retDep!==false?'on':''}" data-vr="rt1">Oui</button><button class="${S.retDep===false?'on':''}" data-vr="rt0">Non</button></div></div>
