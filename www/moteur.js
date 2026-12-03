@@ -113,6 +113,11 @@ const STY = {
     road: { 20: ['#ff9b63', '#d75f27'], 21: ['#ffb07c', '#dc7a44'], 22: ['#ffd3b2', '#e2a27a'], 23: ['#fff3e3', '#d9c4aa'], 24: ['#ffffff', '#d3cdc3'], 25: ['#ffffff', '#d7d1c7'], 26: ['#ffffff', '#ddd8cf'], 27: ['#e6dfcf', null], 28: ['#e3ded5', null] },
     txt: '#4e5661', halo: '#ffffff', place: '#262b31', route: '#1a84ff', routeC: '#0c4f9e', done: '#a3a9b1' }
 };
+/* GPS « Couleur » : carte claire et douce, itinéraire bleu-violet ; et sa version de nuit */
+STY.couleur = { ...STY.jour, bg: '#eef1fb', 3: '#e8ebf7', 4: '#e4e7f2', 2: '#d9ecdf', 1: '#cfe5d6', 0: '#c6dcf7', 10: '#b3d0f3', 11: '#c6dcf7', bld: '#e2e6f4', bldS: '#ccd2e6', rail: '#b9bed3',
+  road: { 20: ['#d9dbfd', '#9ea2e8'], 21: ['#e3e5fd', '#aeb2ea'], 22: ['#ffffff', '#c3c7e6'], 23: ['#ffffff', '#ccd0e6'], 24: ['#ffffff', '#d3d7ea'], 25: ['#ffffff', '#d7dbec'], 26: ['#ffffff', '#dcdfee'], 27: ['#e6e8f3', null], 28: ['#e3e6f1', null] },
+  txt: '#5b6380', place: '#2a2f45', route: '#5b5ff6', routeC: '#2c2fb0', done: '#b9bed3' };
+STY.couleurN = { ...STY.nuit, bg: '#141826', bld: '#1c2132', bldS: '#272d42', route: '#7b7ff8', routeC: '#23246e', done: '#4a5068' };
 STY.sat = { bg: '#1c2024', bld: '#0000', bldS: '#0000', rail: '#ffffff55', 10: '#0000', 11: '#0000',
   road: { 20: ['#f7c35fdd', null], 21: ['#f7d27fcc', null], 22: ['#ffffffcc', null], 23: ['#ffffffb8', null], 24: ['#ffffffa8', null], 25: ['#ffffff90', null], 26: ['#ffffff70', null], 27: ['#ffffff50', null], 28: ['#ffffff45', null] },
   txt: '#ffffff', halo: '#000000b0', place: '#ffffff', route: '#1a84ff', routeC: '#0a3d7a', done: '#c9cdd3' };
@@ -363,10 +368,14 @@ class Carte {
     const m = this.me; if (!m) return; const ctx = this.ctx, [x, y] = this.toScreen(m.u, m.v);
     if (m.acc) { const r = m.acc / MPU * this.s; if (r > 14) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = '#34b4ff22'; ctx.fill(); } }
     ctx.save(); ctx.translate(x, y); ctx.rotate((m.h || 0) * Math.PI / 180 + this.rot);
-    if (m.nav) {
-      ctx.beginPath(); ctx.ellipse(0, 8, 26, 9, 0, 0, 7); ctx.fillStyle = '#2f7cf62e'; ctx.fill();
-      ctx.beginPath(); ctx.moveTo(0, -24); ctx.lineTo(19, 15); ctx.lineTo(0, 7); ctx.lineTo(-19, 15); ctx.closePath();
-      ctx.fillStyle = '#34b4ff'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.lineJoin = 'round'; ctx.stroke();
+    if (m.nav) { // flèche ronde : halo violet, anneau blanc, disque violet, flèche blanche
+      const vio = (STY[this.style] || {}).route || '#5b5ff6';
+      ctx.beginPath(); ctx.arc(0, 0, 30, 0, 7); ctx.fillStyle = vio + '2e'; ctx.fill();
+      ctx.shadowColor = '#0004'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
+      ctx.beginPath(); ctx.arc(0, 0, 21, 0, 7); ctx.fillStyle = '#fff'; ctx.fill();
+      ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+      ctx.beginPath(); ctx.arc(0, 0, 17, 0, 7); ctx.fillStyle = vio; ctx.fill();
+      ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(8, 9); ctx.lineTo(0, 4); ctx.lineTo(-8, 9); ctx.closePath(); ctx.fillStyle = '#fff'; ctx.lineJoin = 'round'; ctx.fill();
     } else {
       ctx.beginPath(); ctx.arc(0, 0, 9, 0, 7); ctx.fillStyle = '#2f7cf6'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
       if (m.h != null) { ctx.beginPath(); ctx.moveTo(0, -17); ctx.lineTo(6, -10); ctx.lineTo(-6, -10); ctx.fillStyle = '#2f7cf6'; ctx.fill(); }

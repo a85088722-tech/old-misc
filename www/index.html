@@ -668,6 +668,27 @@ h2,.panel h2{font-size:23px}.ph h2,.page h2{font-size:23px}h3{font-size:17px}
 @keyframes hint{0%{transform:translateX(-50%) scale(.85)}100%{transform:translateX(-50%) scale(1)}}
 .handle{transition:width .25s var(--ease),background .25s}.sheet.drag .handle{width:54px;background:#ffffff66}
 @media(prefers-reduced-motion:reduce){.panel,.page,.it,.toast,.drawer,.sugg,.it.pop .nb2{animation:none!important}.sheet{transition:none}}
+/* ===== GPS « Couleur » (modèle 6) ===== */
+html #view .ncard{background:linear-gradient(135deg,#5b5ff6,#1a84ff);border-radius:26px;padding:14px 48px 14px 14px;gap:12px;box-shadow:0 10px 26px #5b5ff655;color:#fff}
+html #view .ncard.arr{background:linear-gradient(135deg,#1a84ff,#38a8f0)}
+html #view .ncard .ti{width:58px;height:58px;border-radius:50%;background:#ffffff2e}
+html #view .ncard .ti svg{width:38px;height:38px}
+html #view .ncard b{font-size:30px;font-weight:800;letter-spacing:-.01em;color:#fff}
+html #view .ncard .s{color:#fff;font-weight:700}
+html #view .ncard .mini{color:#ffffffc0}
+html #view .nx{background:#ffffff2e;color:#fff;top:calc(22px + env(safe-area-inset-top));right:22px}
+html #view .nb{background:#fff;color:#5b5ff6;box-shadow:0 4px 14px #0002}
+html #view .nb.on{background:#5b5ff6;color:#fff}
+html #view .nsheet{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));border-radius:26px;background:#fff;color:#222;padding:0 14px 14px;box-shadow:0 10px 26px #0003}
+html #view .nmain .bd{min-width:42px;height:42px;border-radius:14px;background:#eef0ff;color:#5b5ff6;font-size:18px}
+html #view .nmain .inf small{color:#777}
+html #view .nok{background:#5b5ff6;color:#fff;height:48px;min-width:0;padding:0 16px;border-radius:16px;font-size:15.5px;box-shadow:0 6px 16px #5b5ff655}
+html #view .speed{width:auto;min-width:64px;height:44px;border-radius:22px;background:#fff;border:0;color:#222;flex-direction:row;gap:5px;padding:0 12px;box-shadow:0 6px 16px #0002}
+html #view .speed b{font-size:20px}html #view .speed small{color:#777;font-size:11px;margin:0}
+html #view .speed.over{background:#ff9500;color:#fff}html #view .speed.over small{color:#fff}
+html #view .lim{width:44px;height:44px;border-width:4px;box-shadow:0 6px 16px #0002}
+html #view .spill{background:#fff;color:#222;border-radius:20px;box-shadow:0 6px 16px #0002}
+html #view .simtag{border-radius:16px}
 </style>
 </head>
 <body>
@@ -1006,7 +1027,7 @@ function follow(jump){carte.style=navStyle();carte.allowRotate=true;tiltDom();
 const NAVVIEWS=[['3d','3D','Perspective, la route devant toi'],['2d','2D','Ta direction toujours vers le haut'],['north','Nord','Le nord toujours en haut'],['over','Ensemble','Tout le trajet jusqu’à l’arrêt']];
 function navZ(kmh){const z=kmh>75?15.6:kmh>45?16.4:17.1;return z+({proche:.8,loin:-1.1}[S.navZoom]||0)+(S.navView==='3d'?.6:0)}
 function navAnchor(){if(S.drive){const b=document.querySelector('.dv-bot'),H=carte.H||844,bh=b?b.offsetHeight+20:280;const y=Math.min(.8,(H-bh-(S.navView==='3d'?70:120))/H);return [.5,S.navView==='3d'?y:Math.min(y,.6)]}return S.navView==='3d'?[.5,NAV.open?.78:.83]:[.5,NAV.open?.5:.6]}
-function navStyle(){const m=S.navLight||(S.navDark?'nuit':'jour');if(m==='auto'){const hh=new Date().getHours();return hh>=7&&hh<18?'jour':'nuit'}return m}
+function navStyle(){let m=S.navLight||(S.navDark?'nuit':'jour');if(m==='auto'){const hh=new Date().getHours();m=hh>=7&&hh<18?'jour':'nuit'}return m==='nuit'?'couleurN':m==='jour'?'couleur':m}
 function navOver(D){const now=performance.now();carte.me&&(carte.me.h=carte.me.h);if(NAV.ovT&&now-NAV.ovT<3000)return carte.redraw();NAV.ovT=now;const r=NAV.route;if(!r)return carte.redraw();
  const k=idxAt(r,NAV.along||0),pts=[[D.u,D.v]];for(let i=k;i<r.pts.length;i+=Math.max(1,Math.floor((r.pts.length-k)/60)))pts.push(r.pts[i]);pts.push(r.pts[r.pts.length-1]);
  const ct=S.drive?((document.getElementById('dvTop')||{}).offsetHeight||170)+20:parseFloat(getComputedStyle(document.getElementById('app')).getPropertyValue('--ct'))||120,sh=S.drive?document.querySelector('.dv-bot'):document.getElementById('nvSh');
