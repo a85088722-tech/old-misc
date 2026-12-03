@@ -1,0 +1,66 @@
+name: Fabriquer Casario.ipa
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ipa
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Dépendances
+        run: npm ci
+
+      - name: Copier l'app dans le projet iPhone
+        run: npx cap sync ios
+
+      - name: Compiler (sans signature : AltStore / SideStore signe avec ton identifiant Apple)
+        run: |
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tail -n 60
+          test -d build/Build/Products/Release-iphoneos/App.app
+
+      - name: Emballer Casario.ipa
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qry Casario.ipa Payload
+          ls -lh Casario.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Casario-ipa
+          path: Casario.ipa
+          retention-days: 14
+
+      - name: Publier dans « Releases »
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete derniere -y --cleanup-tag || true
+          gh release create derniere Casario.ipa \
+            --title "Casario — dernière version" \
+            --notes "Fabriquée le $(date '+%d/%m/%Y à %H:%M') (UTC) à partir de ${GITHUB_SHA::7}. Ouvre Casario.ipa avec AltStore ou SideStore pour l'installer."

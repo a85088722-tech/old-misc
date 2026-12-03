@@ -1,0 +1,6 @@
+{
+  "appId": "be.casario.app",
+  "appName": "Casario",
+  "webDir": "www",
+  "ios": { "contentInset": "never", "backgroundColor": "#f3f4f6" }
+}

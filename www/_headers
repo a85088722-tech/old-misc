@@ -1,0 +1,16 @@
+/sw.js
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/data/*
+  Cache-Control: public, max-age=604800
+/ocr/*
+  Cache-Control: public, max-age=2592000
+/fonts/*
+  Cache-Control: public, max-age=2592000
+/data/radars.json
+  Cache-Control: no-cache
+/data/meta.json
+  Cache-Control: no-cache
+/data/overview.bin
+  Cache-Control: no-cache

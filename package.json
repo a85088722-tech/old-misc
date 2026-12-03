@@ -1,0 +1,14 @@
+{
+  "name": "casario",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Casario — tournées de livraison, carte et GPS de toute la Belgique hors ligne",
+  "scripts": { "sync": "cap sync ios" },
+  "dependencies": {
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/ios": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0"
+  }
+}
