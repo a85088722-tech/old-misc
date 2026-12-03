@@ -108,14 +108,14 @@ function decodeTile(buf) {
 const STY = {
   nuit: { bg: '#14171c', 3: '#181c22', 4: '#1b1d24', 2: '#16241c', 1: '#132019', 0: '#12314b', 10: '#1d4a6c', 11: '#1a3d58', bld: '#1f242c', bldS: '#2a313b', rail: '#3b4049',
     road: { 20: ['#7d4526', '#2a1509'], 21: ['#6b4129', '#26150c'], 22: ['#5c4637', '#221a15'], 23: ['#504d4a', '#202226'], 24: ['#4b4f56', '#202328'], 25: ['#363b43', '#1b1e23'], 26: ['#2b3037', '#1b1e23'], 27: ['#3a392f', null], 28: ['#2e333a', null] },
-    txt: '#a1a9b4', halo: '#111418', place: '#d4d8de', route: '#ff6b35', routeC: '#0b0705', done: '#59606a' },
+    txt: '#a1a9b4', halo: '#111418', place: '#d4d8de', route: '#1a84ff', routeC: '#06213f', done: '#59606a' },
   jour: { bg: '#f2f0ea', 3: '#ebe8e1', 4: '#e5e1da', 2: '#d5eacd', 1: '#cbe2c1', 0: '#a8d3ef', 10: '#8cc5ea', 11: '#a8d3ef', bld: '#e2ded6', bldS: '#cfc9bf', rail: '#bab4ab',
     road: { 20: ['#ff9b63', '#d75f27'], 21: ['#ffb07c', '#dc7a44'], 22: ['#ffd3b2', '#e2a27a'], 23: ['#fff3e3', '#d9c4aa'], 24: ['#ffffff', '#d3cdc3'], 25: ['#ffffff', '#d7d1c7'], 26: ['#ffffff', '#ddd8cf'], 27: ['#e6dfcf', null], 28: ['#e3ded5', null] },
-    txt: '#4e5661', halo: '#ffffff', place: '#262b31', route: '#ff6b35', routeC: '#b8440f', done: '#a3a9b1' }
+    txt: '#4e5661', halo: '#ffffff', place: '#262b31', route: '#1a84ff', routeC: '#0c4f9e', done: '#a3a9b1' }
 };
 STY.sat = { bg: '#1c2024', bld: '#0000', bldS: '#0000', rail: '#ffffff55', 10: '#0000', 11: '#0000',
   road: { 20: ['#f7c35fdd', null], 21: ['#f7d27fcc', null], 22: ['#ffffffcc', null], 23: ['#ffffffb8', null], 24: ['#ffffffa8', null], 25: ['#ffffff90', null], 26: ['#ffffff70', null], 27: ['#ffffff50', null], 28: ['#ffffff45', null] },
-  txt: '#ffffff', halo: '#000000b0', place: '#ffffff', route: '#ff6b35', routeC: '#7a2a08', done: '#c9cdd3' };
+  txt: '#ffffff', halo: '#000000b0', place: '#ffffff', route: '#1a84ff', routeC: '#0a3d7a', done: '#c9cdd3' };
 /* photos aériennes officielles (en ligne) : SPW Wallonie et Digitaal Vlaanderen (Flandre + Bruxelles) */
 const FLAM = new Set(['bruxelles', 'brabant-flamand', 'anvers', 'limbourg', 'flandre-orientale', 'flandre-occidentale']);
 const SAT_O = 20037508.342789244;
@@ -349,7 +349,7 @@ class Carte {
     for (const p of this.pins) {
       const [x, y] = this.toScreen(p.u, p.v); if (x < -30 || y < -40 || x > this.W + 30 || y > this.H + 40) continue;
       if (p.depot) {
-        ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.fillStyle = '#2fae66'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#fff'; ctx.stroke();
+        ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.fillStyle = '#38a8f0'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#fff'; ctx.stroke();
         ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(x - 5, y + 1); ctx.lineTo(x, y - 4); ctx.lineTo(x + 5, y + 1); ctx.lineTo(x + 5, y + 6); ctx.lineTo(x - 5, y + 6); ctx.fill(); continue;
       }
       const big = p.cur ? 1.18 : 1, w = (p.label.length > 3 ? 40 : p.label.length > 2 ? 34 : 28) * big, h = 21 * big;
