@@ -158,7 +158,16 @@ class Carte {
   _resize() {
     const r = this.cv.getBoundingClientRect(), d = Math.min(this.dprMax || 3, devicePixelRatio || 1);
     this.W = this.cv.clientWidth || r.width || 360; this.H = this.cv.clientHeight || r.height || 640; this.dpr = d;
-    this.cv.width = Math.round(this.W * d); this.cv.height = Math.round(this.H * d); this.redraw();
+    this.cv.width = Math.round(this.W * d); this.cv.height = Math.round(this.H * d);
+    // carte inclinée (vue 3D) : les épingles sont dessinées debout sur un calque au-dessus, pas couchées sur la carte
+    const tf = getComputedStyle(this.cv).transform; this.T = null;
+    if (tf && tf !== 'none' && window.DOMMatrix) {
+      const host = this.cv.parentElement;
+      if (!this.ovc) { const c = document.createElement('canvas'); c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0'; this.cv.after(c); this.ovc = c; this.octx = c.getContext('2d'); }
+      const OW = host.clientWidth, OH = host.clientHeight; this.ovc.width = Math.round(OW * d); this.ovc.height = Math.round(OH * d); this.ovc.style.display = '';
+      this.T = { m: new DOMMatrix(tf), L: this.cv.offsetLeft, Tp: this.cv.offsetTop, ox: this.W / 2, oy: this.H, OW, OH };
+    } else if (this.ovc) { this.ovc.style.display = 'none'; }
+    this.redraw();
   }
   get s() { return 256 * 2 ** this.z / WORLD; }
   toScreen(u, v) {
@@ -290,8 +299,7 @@ class Carte {
     this._drawRoute(st);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this._labels(st, list);
-    this._cams();
-    this._pins();
+    this._marks();
     this._me();
   }
   _drawRoute(st) {
@@ -311,7 +319,7 @@ class Carte {
   _tw(t, font) { const k = font + t; if (!(k in this.tw)) { this.ctx.font = font; this.tw[k] = this.ctx.measureText(t).width; } return this.tw[k]; }
   _labels(st, tiles) {
     const ctx = this.ctx, z = this.z, s = this.s, placed = [], hit = (x0, y0, x1, y1) => { for (const b of placed) if (x0 < b[2] && x1 > b[0] && y0 < b[3] && y1 > b[1]) return true; placed.push([x0, y0, x1, y1]); return false; };
-    for (const p of this.pins) { const [x, y] = this.toScreen(p.u, p.v); placed.push([x - 16, y - 34, x + 16, y]); }
+    for (const p of this.pins) { const [x, y] = this.toScreen(p.u, p.v); placed.push([x - 20, y - 40, x + 20, y]); }
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     if (z >= 15.2) {
       const font = '700 12px Manrope, system-ui, sans-serif'; ctx.font = font; let n = 0;
@@ -334,35 +342,60 @@ class Carte {
       ctx.font = font; ctx.strokeStyle = st.halo; ctx.lineWidth = 4; ctx.strokeText(name, x, y); ctx.fillStyle = rank <= 3 ? st.place : st.txt; ctx.fillText(name, x, y);
     }
   }
-  _cams() { // radars : petite pastille caméra (rouge = fixe, orange = tronçon, violet = feu rouge)
-    const list = typeof this.cams === 'function' ? this.cams() : this.cams; if (!list || !list.length || this.z < 12.5) return;
-    const ctx = this.ctx, r = this.z >= 15 ? 10 : this.z >= 13.5 ? 8 : 6, col = { fixe: '#d62828', troncon: '#f07b10', feu: '#8e3bd1' };
-    const one = (u, v, t, h, fin) => {
-      const [x, y] = this.toScreen(u, v); if (x < -20 || y < -20 || x > this.W + 20 || y > this.H + 20) return;
-      ctx.save(); ctx.translate(x, y);
-      if (h != null && this.z >= 14.5) { ctx.save(); ctx.rotate(h * Math.PI / 180 + this.rot); ctx.beginPath(); ctx.moveTo(0, -r - 6); ctx.lineTo(5, -r + 1); ctx.lineTo(-5, -r + 1); ctx.closePath(); ctx.fillStyle = col[t] || col.fixe; ctx.fill(); ctx.restore(); }
-      ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fillStyle = fin ? '#fff' : (col[t] || col.fixe); ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = fin ? (col[t] || col.fixe) : '#fff'; ctx.stroke();
-      if (r >= 8) { const k = r / 10, c = fin ? (col[t] || col.fixe) : '#fff'; ctx.fillStyle = c; ctx.strokeStyle = c;
-        ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-6 * k, -3.5 * k, 8 * k, 7 * k, 1.5 * k) : ctx.rect(-6 * k, -3.5 * k, 8 * k, 7 * k); ctx.fill();
-        ctx.beginPath(); ctx.moveTo(2 * k, -1 * k); ctx.lineTo(6 * k, -3.5 * k); ctx.lineTo(6 * k, 3.5 * k); ctx.lineTo(2 * k, 1 * k); ctx.fill(); }
-      ctx.restore();
-    };
-    for (const c of list) { const t = c.type || 'fixe'; one(c.u, c.v, t, c.h, false); if (t === 'troncon' && c.fu != null) one(c.fu, c.fv, t, null, true); }
-  }
-  _pins() {
-    const ctx = this.ctx;
-    for (const p of this.pins) {
-      const [x, y] = this.toScreen(p.u, p.v); if (x < -30 || y < -40 || x > this.W + 30 || y > this.H + 40) continue;
-      if (p.depot) {
-        ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.fillStyle = '#38a8f0'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#fff'; ctx.stroke();
-        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(x - 5, y + 1); ctx.lineTo(x, y - 4); ctx.lineTo(x + 5, y + 1); ctx.lineTo(x + 5, y + 6); ctx.lineTo(x - 5, y + 6); ctx.fill(); continue;
-      }
-      const big = p.cur ? 1.18 : 1, w = (p.label.length > 3 ? 40 : p.label.length > 2 ? 34 : 28) * big, h = 21 * big;
-      ctx.beginPath(); ctx.moveTo(x - 6, y - 12); ctx.lineTo(x, y - 3); ctx.lineTo(x + 6, y - 12); ctx.fillStyle = p.stroke; ctx.fill();
-      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, y - 11 - h, w, h, 7) : ctx.rect(x - w / 2, y - 11 - h, w, h);
-      ctx.fillStyle = p.fill; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = p.stroke; ctx.stroke();
-      ctx.fillStyle = p.txt; ctx.font = `800 ${12 * big}px Manrope, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(p.label, x, y - 11 - h / 2 + .5);
+  /* épingles, dépôt et radars en relief : ombre au sol, petit pied, tête bombée avec reflet ; debout en vue 3D */
+  _marks() {
+    const T = this.T; let ctx = this.ctx, proj = (x, y) => [x, y, 1];
+    if (T) {
+      ctx = this.octx; ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); ctx.clearRect(0, 0, T.OW, T.OH);
+      proj = (x, y) => { const p = T.m.transformPoint(new DOMPoint(x - T.ox, y - T.oy, 0, 1)), w = p.w || 1; return [T.L + T.ox + p.x / w, T.Tp + T.oy + p.y / w, Math.max(.5, Math.min(1.3, 1 / w))]; };
     }
+    const vis = (x, y) => x > -40 && y > -60 && x < (T ? T.OW : this.W) + 40 && y < (T ? T.OH : this.H) + 40;
+    const items = [];
+    const list = typeof this.cams === 'function' ? this.cams() : this.cams;
+    if (list && list.length && this.z >= 12.5) for (const c of list) { const t = c.type || 'fixe'; items.push({ cam: 1, u: c.u, v: c.v, t }); if (t === 'troncon' && c.fu != null) items.push({ cam: 1, u: c.fu, v: c.fv, t, fin: 1 }); }
+    for (const p of this.pins) items.push(p);
+    const pts = [];
+    for (const it of items) { const [cx, cy] = this.toScreen(it.u, it.v); const [x, y, k] = proj(cx, cy); if (vis(x, y)) pts.push({ it, x, y, k }); }
+    pts.sort((a, b) => a.y - b.y || (a.it.cur ? 1 : 0) - (b.it.cur ? 1 : 0)); // les plus proches par-dessus
+    const zk = this.z >= 15 ? 1 : this.z >= 13.5 ? .88 : .75;
+    for (const q of pts) { const k = q.k * (q.it.cam ? zk : 1) * (T ? 1.12 : 1); if (q.it.cam) this._cam3d(ctx, q.x, q.y, k, q.it); else if (q.it.depot) this._dep3d(ctx, q.x, q.y, k); else this._pin3d(ctx, q.x, q.y, k, q.it); }
+  }
+  _foot(ctx, x, y, k, col, stem) {
+    ctx.beginPath(); ctx.ellipse(x, y, 9 * k, 3.4 * k, 0, 0, 7); ctx.fillStyle = '#0000003d'; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - stem); ctx.lineWidth = 3 * k; ctx.lineCap = 'round'; ctx.strokeStyle = col; ctx.stroke();
+  }
+  _bubble(ctx, x, y, w, h, r, top, bot, border, k) {
+    const path = () => { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, y, w, h, r) : ctx.rect(x - w / 2, y, w, h); };
+    ctx.save(); ctx.shadowColor = '#00000059'; ctx.shadowBlur = 8 * k; ctx.shadowOffsetY = 4 * k;
+    path(); const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, top); g.addColorStop(1, bot); ctx.fillStyle = g; ctx.fill(); ctx.restore();
+    path(); ctx.lineWidth = 2.4 * k; ctx.strokeStyle = border; ctx.stroke();
+    ctx.save(); path(); ctx.clip(); const hl = ctx.createLinearGradient(0, y, 0, y + h * .55); hl.addColorStop(0, '#ffffff59'); hl.addColorStop(1, '#ffffff00'); ctx.fillStyle = hl; ctx.fillRect(x - w / 2, y, w, h * .55); ctx.restore();
+  }
+  _pin3d(ctx, x, y, k, p) {
+    const big = (p.cur ? 1.2 : 1) * k, n = p.label.length, w = (n > 3 ? 46 : n > 2 ? 40 : 34) * big, h = 28 * big, stem = 9 * big;
+    const col = p.stroke, top = p.fill === '#121924' ? col : p.stroke, bot = p.fill;
+    this._foot(ctx, x, y, big, col, stem);
+    const y0 = y - stem - h; this._bubble(ctx, x, y0, w, h, 9 * big, top, bot, '#fff', big);
+    ctx.fillStyle = '#fff'; ctx.font = `800 ${15 * big}px Manrope, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.save(); ctx.shadowColor = '#0006'; ctx.shadowBlur = 2 * big; ctx.shadowOffsetY = 1 * big; ctx.fillText(p.label, x, y0 + h / 2 + .5 * big); ctx.restore();
+  }
+  _dep3d(ctx, x, y, k) {
+    const s = 15 * k, stem = 8 * k; this._foot(ctx, x, y, k, '#38a8f0', stem);
+    const cy = y - stem - s; ctx.save(); ctx.shadowColor = '#00000059'; ctx.shadowBlur = 8 * k; ctx.shadowOffsetY = 4 * k;
+    ctx.beginPath(); ctx.arc(x, cy, s, 0, 7); const g = ctx.createLinearGradient(0, cy - s, 0, cy + s); g.addColorStop(0, '#6cc4ff'); g.addColorStop(1, '#1a84ff'); ctx.fillStyle = g; ctx.fill(); ctx.restore();
+    ctx.lineWidth = 2.4 * k; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(x - 7 * k, cy + 1 * k); ctx.lineTo(x, cy - 6 * k); ctx.lineTo(x + 7 * k, cy + 1 * k); ctx.lineTo(x + 7 * k, cy + 7 * k); ctx.lineTo(x - 7 * k, cy + 7 * k); ctx.fill();
+  }
+  _cam3d(ctx, x, y, k, c) {
+    const col = { fixe: '#d62828', troncon: '#f07b10', feu: '#8e3bd1' }[c.t] || '#d62828', dark = { fixe: '#8f1414', troncon: '#a84f00', feu: '#5b1f8f' }[c.t] || '#8f1414';
+    const r = 13 * k, stem = 8 * k; this._foot(ctx, x, y, k, col, stem);
+    const cy = y - stem - r; ctx.save(); ctx.shadowColor = '#00000059'; ctx.shadowBlur = 8 * k; ctx.shadowOffsetY = 4 * k;
+    ctx.beginPath(); ctx.arc(x, cy, r, 0, 7); const g = ctx.createLinearGradient(0, cy - r, 0, cy + r);
+    if (c.fin) { g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#e6e8ee'); } else { g.addColorStop(0, col); g.addColorStop(1, dark); }
+    ctx.fillStyle = g; ctx.fill(); ctx.restore(); ctx.lineWidth = 2.4 * k; ctx.strokeStyle = c.fin ? col : '#fff'; ctx.stroke();
+    const q = r / 10, ic = c.fin ? col : '#fff'; ctx.fillStyle = ic;
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - 6 * q, cy - 3.5 * q, 8 * q, 7 * q, 1.5 * q) : ctx.rect(x - 6 * q, cy - 3.5 * q, 8 * q, 7 * q); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x + 2 * q, cy - 1 * q); ctx.lineTo(x + 6 * q, cy - 3.5 * q); ctx.lineTo(x + 6 * q, cy + 3.5 * q); ctx.lineTo(x + 2 * q, cy + 1 * q); ctx.fill();
   }
   _me() {
     const m = this.me; if (!m) return; const ctx = this.ctx, [x, y] = this.toScreen(m.u, m.v);
@@ -426,8 +459,8 @@ class Carte {
     }, { passive: false });
   }
   _tap(p) {
-    let best = null, bd = 30;
-    for (const pin of this.pins) { if (pin.depot) continue; const [x, y] = this.toScreen(pin.u, pin.v), d = Math.hypot(x - p[0], y - 20 - p[1]); if (d < bd) { bd = d; best = pin; } }
+    let best = null, bd = 32;
+    for (const pin of this.pins) { if (pin.depot) continue; const [x, y] = this.toScreen(pin.u, pin.v), d = Math.hypot(x - p[0], y - 24 - p[1]); if (d < bd) { bd = d; best = pin; } }
     if (best && this.onPin) { this.onPin(best.id); return true; }
     return false;
   }
