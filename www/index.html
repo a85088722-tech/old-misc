@@ -627,12 +627,16 @@ h2,.panel h2{font-size:23px}.ph h2,.page h2{font-size:23px}h3{font-size:17px}
 .mfhint{left:50%;right:auto;transform:translateX(-50%);white-space:nowrap;border-radius:20px;padding:8px 16px;font-size:13.5px;background:#000000b3;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .mfhint.shot{background:#1a84ffe6;color:#fff}
 .mfbtns{gap:10px}
-.mfbtns button,.mfbtns label{height:50px;border-radius:25px;font-size:14.5px;background:#262f3d;border:0}
+.mfbtns button,.mfbtns label{height:50px;border-radius:25px;font-size:14.5px;border:0}
+html:not([data-theme=light]) .mfbtns button,html:not([data-theme=light]) .mfbtns label{background:#262f3d}
 .mfbtns .pri{border-radius:25px}
 .mflink{text-decoration:none;font-size:14px}
-.mfstat{border-radius:18px;background:#1c2330;font-size:13px}
-.zf{border-radius:25px;background:#1c2330;border-color:#2f3848;font-size:15px}
+.mfstat{border-radius:18px;font-size:13px}
+html:not([data-theme=light]) .mfstat{background:#1c2330}
+.zf{border-radius:25px;font-size:15px}
+html:not([data-theme=light]) .zf{background:#1c2330;border-color:#2f3848}
 .scanres{border-radius:18px;background:#1c2330}
+html:not([data-theme=light]) .scanres{background:#1c2330}
 /* ===== animations & fluidité ===== */
 :root{--spring:cubic-bezier(.22,1.12,.36,1);--ease:cubic-bezier(.2,.8,.2,1)}
 .list,.page,.panel,.drawer,.sugg{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
@@ -701,6 +705,8 @@ html #view .nattr{position:absolute;left:0;right:0;bottom:max(1px,calc(env(safe-
 .tfb{grid-column:1/-1;display:flex;gap:8px;margin-top:8px}
 .tfb button{flex:1;height:42px;border-radius:14px;background:#eef0f5;color:#222;font-weight:700;font-size:14px}
 .tfb .pri{background:#5b5ff6;color:#fff;box-shadow:0 6px 16px #5b5ff655}
+/* mode conduite aux couleurs du GPS « Couleur » */
+.dv-top:not(.arr){background:linear-gradient(135deg,#5b5ff6,#1a84ff)}
 </style>
 </head>
 <body>
@@ -1061,7 +1067,8 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-nv]');if(!
  else if(a.startsWith('l:')){S.navLight=a.slice(2);S.navDark=S.navLight==='nuit'}
  save();render();tiltDom();follow(true)});
 function navDom(){if(S.view!=='nav')return;const r=NAV.route,s=NAV.target;const q=id=>document.getElementById(id);if(!q('nvT'))return;
- const card=q('nvT');const done=S.order.map(byId).filter(x=>x.status!=='todo').length,mini=`<div class="mini">${done}/${S.order.length} · fin ${fmt(S.end)}</div>`;
+ const card=q('nvT');const done=S.order.map(byId).filter(x=>x.status!=='todo').length;let etaN=null;if(r){const k0=idxAt(r,NAV.along),n0=new Date();etaN=n0.getHours()*60+n0.getMinutes()+Math.max(0,r.tcum[r.tcum.length-1]-r.tcum[k0])/60}
+ const finT=etaN==null?S.end:s.dep?etaN:Math.max(S.end,etaN),mini=`<div class="mini">${done}/${S.order.length} · fin ${fmt(finT)}</div>`;
  if(!r){card.innerHTML=`<div class="ti">${ARW.droit}</div><div class="tx"><div class="s">${esc(NAV.msg||'Calcul…')}</div>${mini}</div>`;return}
  const m=r.man[NAV.idx]||r.man[r.man.length-1],d=Math.max(0,m.at-NAV.along);
  card.className='ncard'+(NAV.arrived?' arr':'');
@@ -1070,7 +1077,7 @@ function navDom(){if(S.view!=='nav')return;const r=NAV.route,s=NAV.target;const 
   :`<div class="ti">${manIcon(m)}</div><div class="tx"><b>${fdist(d)}</b><div class="s">${esc(street)}</div>${mini}</div>`;
  document.getElementById('app').style.setProperty('--ct',card.offsetHeight+'px');
  const rest=Math.max(0,r.len-NAV.along),k=idxAt(r,NAV.along),tl=Math.max(0,r.tcum[r.tcum.length-1]-r.tcum[k])/60,now=new Date(),eta=now.getHours()*60+now.getMinutes()+tl;
- q('nvR').textContent=`${fdist(rest)} · ${Math.max(1,Math.round(tl))} min · ${fmt(eta)}`;
+ q('nvR').textContent=`${Math.max(1,Math.round(tl))} min · ${fmt(eta)}`;{const e=q('nvD');if(e)e.textContent=fdist(rest)+' · '}
  q('nvS').textContent=Math.round(NAV.kmh||0);navExtras(r,k);driveDom(m,d,street,NAV.arrived);navNext(s,rest);navWarn();{const e=q('dvR');if(e)e.textContent=`${Math.max(1,Math.round(tl))} min · ${fmt(eta)}`}
  const st=r.steps[r.segAt[Math.min(k+1,r.pts.length-1)]];const nm=st?routeur.names[routeur.sn[st.seg]]:'';q('nvN').innerHTML=nm?`<span>${esc(nm)}</span>`:'';
  const tag=q('nvG');tag.className='simtag'+(NAV.mode==='gps'?' gps':'');
@@ -1198,7 +1205,7 @@ function viewNav(){const s=NAV.target;if(!s){S.view='map';return viewMap()}
  ${NAV.more?`<div class="nmore"><button data-nv="open">${ic.compass.replace('width="30" height="30"','width="20" height="20"')} Vue de la carte</button><button data-act="layer">${ic.layers.replace('width="28" height="28"','width="20" height="20"')} ${S.navDark?'Carte de jour':'Carte de nuit'}</button>${s.dep?'':`<button data-n7="memhere">${pinIc.replace('<svg ','<svg width="20" height="20" ')} Je suis garé ici (mémoriser)</button>`}<button data-n7="avoid">${noIc} Éviter cette rue</button><button data-act="skip" data-id="${s.id}">${ic.skip.replace('width="26" height="26"','width="20" height="20"')} Passer cet arrêt</button><button data-open="${s.id}">${ic.clock.replace('width="26" height="26"','width="20" height="20"')} Fiche</button>${NAV.mode==='sim'?`<button data-act="simtoggle">▶ ${NAV.simPause?'Reprendre la simulation':'Mettre la simulation en pause'}</button>`:''}<button data-go="options">${ic.gear.replace('width="22" height="22"','width="20" height="20"')} Réglages</button></div>`:''}
  <span class="nattr">© OpenStreetMap</span><div class="nsheet${NAV.open?' open':''}" id="nvSh"><div class="nfloat"><div class="speed"><b id="nvS">0</b><small>km/h</small></div><div class="lim" id="nvL"></div><div class="spill" id="nvN"></div></div>
  <button class="nhand" id="nvH" aria-label="Afficher plus"><i></i></button>
- <div class="nmain">${s.dep?`<span class="bd" style="background:#38a8f0;color:#fff">${ic.home}</span>`:`<span class="bd">${num(s.id)}</span>`}<div class="inf"><b id="nvR">–</b><small>${s.dep?'Retour au dépôt':`Arrêt ${num(s.id)} sur ${S.order.length} · ${esc(s.name)}`}</small><small class="nxt" id="nvNx"></small></div><button class="nok" data-act="${s.dep?'depok':'okp'}" data-id="${s.id}">${ic.ok} ${s.dep?'Au dépôt':'Réussi'}</button></div>
+ <div class="nmain">${s.dep?`<span class="bd" style="background:#38a8f0;color:#fff">${ic.home}</span>`:`<span class="bd">${num(s.id)}</span>`}<div class="inf"><b id="nvR">–</b><small><span id="nvD"></span>${s.dep?'Retour au dépôt':`Arrêt ${num(s.id)} sur ${S.order.length} · ${esc(s.name)}`}</small><small class="nxt" id="nvNx"></small></div><button class="nok" data-act="${s.dep?'depok':'okp'}" data-id="${s.id}">${ic.ok} ${s.dep?'Au dépôt':'Réussi'}</button></div>
  <div class="nmore2"${s.dep?' style="display:none"':''}><div class="ad">${esc(s.addr)}</div><div class="sub">${s.cp} ${esc(s.v)} · ${s.colis} colis${s.place?' · '+esc(s.place):''}</div>${s.note?`<div class="cons">${ic.note} ${esc(s.note)}</div>`:''}${memOf(s)&&memOf(s).note?`<div class="cons" style="color:var(--blue)">${pinIc.replace('<svg ','<svg width="18" height="18" ')} ${esc(memOf(s).note)}</div>`:''}
  <div class="n2"><button style="background:#fff0dc;color:#d6293e" data-act="fail" data-id="${s.id}">${ic.ko} Échec</button><button style="background:#e6e9f2;color:#111" data-open="${s.id}">${ic.box} Fiche</button></div></div></div>`}
 function ohNote(){const n=S.stops.filter(s=>OW(s)).length;if(!S.stops.length)return '';
