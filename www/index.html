@@ -707,6 +707,10 @@ html #view .nattr{position:absolute;left:0;right:0;bottom:max(1px,calc(env(safe-
 .tfb .pri{background:#5b5ff6;color:#fff;box-shadow:0 6px 16px #5b5ff655}
 /* mode conduite aux couleurs du GPS « Couleur » */
 .dv-top:not(.arr){background:linear-gradient(135deg,#5b5ff6,#1a84ff)}
+/* panneau de limitation : taille fixe en mode conduite, chiffres réduits pour 3 chiffres (120, 100…) */
+html #view .dv-sp .lim{width:66px;height:66px;border-width:6px;font-size:25px}
+html #view .lim.l3{font-size:14px;letter-spacing:-.06em}
+html #view .dv-sp .lim.l3{font-size:20px}
 </style>
 </head>
 <body>
@@ -1645,7 +1649,7 @@ function navExtras(r,k){const q=id=>document.getElementById(id);
  const st=r.steps[r.segAt[Math.min(k+1,r.pts.length-1)]];const lim=st?segLim(st.seg):null;const kmh=Math.round(NAV.kmh||0);
  const over=S.spAlert!==false&&lim&&kmh>lim+(S.spTol??3),now=performance.now();
  if(over&&!NAV.over){NAV.overT=now;beep(2,1320)}else if(over&&now-(NAV.overT||0)>20000){NAV.overT=now;beep(2,1320)}NAV.over=!!over;
- for(const [sid,lid] of [['nvS','nvL'],['dvS','dvL']]){const s=q(sid),l=q(lid);if(s){s.textContent=kmh;(s.closest('.speed,.dv-sp')||s).classList.toggle('over',!!over)}if(l){l.textContent=lim||'';l.classList.toggle('on',!!lim)}}
+ for(const [sid,lid] of [['nvS','nvL'],['dvS','dvL']]){const s=q(sid),l=q(lid);if(s){s.textContent=kmh;(s.closest('.speed,.dv-sp')||s).classList.toggle('over',!!over)}if(l){l.textContent=lim||'';l.classList.toggle('l3',String(lim||'').length>2);l.classList.toggle('on',!!lim)}}
  // radars
  let al=null;const p=NAV.pos,tn=performance.now();
  // radar tronçon en cours : vitesse moyenne depuis l'entrée
