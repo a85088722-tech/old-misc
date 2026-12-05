@@ -871,26 +871,35 @@ function applyVeh(){routeur.setVehicle(vehParams());MX=null;LEGS={};optimize()}
 function ensureMatrix(){if(!GRAPH)return;const ids=[0,...S.stops.map(s=>s.id)],sig=ids.join(',')+'|'+DEPOT.lat+','+DEPOT.lon;if(MX&&MX.sig===sig)return;
  const m=routeur.matrix(ids.map(id=>P(byId(id))));MX={sig,ix:Object.fromEntries(ids.map((id,i)=>[id,i])),T:m.T,L:m.L}}
 let HERE=null;const nowMin=()=>{const d=new Date();return d.getHours()*60+d.getMinutes()+d.getSeconds()/60};
-const calK=()=>S.cal2&&S.cal2.n>=3?Math.max(.8,Math.min(1.5,S.cal2.k)):1;
+const calK=()=>1;
+/* ton rythme réel, appris à part en ville (trajets lents) et sur route (trajets rapides) */
+const isCity=(a,b)=>{const m=tmin(a,b);return m<=0||tkm(a,b)/(m/60)<45};
+const legK=(a,b)=>{const C=S.cal2;if(!C)return 1;const c=isCity(a,b),k=c?C.kc:C.kr,n=c?C.nc:C.nr;return n>=3&&k?Math.max(.8,Math.min(1.6,k)):1};
+const legT=(a,b)=>near(a,b)?tmin(a,b):tmin(a,b)*legK(a,b);
 const perEff=()=>S.cal2&&S.cal2.ns>=3?S.cal2.st:S.per;
 /* apprend ton vrai rythme : temps réel entre deux arrêts comparé au temps prévu (hors pauses) */
-function learn(s){s.at=nowMin();const C=S.cal2=S.cal2||{k:1,n:0,st:S.per,ns:0},ema=(o,x,n)=>n?o*.8+x*.2:x;
+function learn(s){s.at=nowMin();const C=S.cal2=S.cal2||{st:S.per,ns:0},ema=(o,x,n)=>n?o*.8+x*.2:x;C.nc=C.nc||0;C.nr=C.nr||0;
  // vitesse réelle : seulement quand « Début du trajet » et « Arrivé » sont marqués
  const prev=S.order.map(byId).filter(x=>x&&x!==s&&x.status!=='todo'&&x.at!=null).sort((a,b)=>b.at-a.at)[0];
  const drive=prev&&!near(prev,s)?tmin(prev,s):0;
- if(s.t0!=null&&s.arr!=null&&s.arr>s.t0&&s.arr-s.t0<90&&drive>=2){C.k=ema(C.k,Math.max(.6,Math.min(1.8,(s.arr-s.t0)/drive)),C.n);C.n++}
+ if(s.t0!=null&&s.arr!=null&&s.arr>s.t0&&s.arr-s.t0<120&&drive>=2){const k=Math.max(.6,Math.min(1.8,(s.arr-s.t0)/drive));if(isCity(prev,s)){C.kc=ema(C.kc||1,k,C.nc);C.nc++}else{C.kr=ema(C.kr||1,k,C.nr);C.nr++}}
  // temps passé à chaque arrêt : « Arrivé » → « Réussi », sinon écart entre deux livraisons moins la route
- let st=null;if(s.arr!=null&&s.at>=s.arr&&s.at-s.arr<45)st=s.at-s.arr;else if(prev){const gap=s.at-prev.at;if(gap>0&&gap<60)st=gap-drive*calK()}
+ let st=null;if(s.arr!=null&&s.at>=s.arr&&s.at-s.arr<45)st=s.at-s.arr;else if(prev){const gap=s.at-prev.at;if(gap>0&&gap<60)st=gap-legT(prev,s)}
  if(st!=null){C.st=ema(C.st,Math.max(.5,Math.min(25,st)),C.ns);C.ns++}}
 const NEAR=.1;const near=(a,b)=>a&&b&&a.id>0&&b.id>0&&hav(a,b)<NEAR;
-const tmin=(a,b)=>{if(near(a,b))return hav(a,b)*1000/1.2/60+.3;if(MX&&a.id in MX.ix&&b.id in MX.ix){const t=MX.T[MX.ix[a.id]][MX.ix[b.id]];if(isFinite(t))return t/60}return hav(a,b)*1.35/VEH[S.veh.t][1]*60};
-const tkm=(a,b)=>{if(MX&&a.id in MX.ix&&b.id in MX.ix){const t=MX.T[MX.ix[a.id]][MX.ix[b.id]];if(isFinite(t))return MX.L[MX.ix[a.id]][MX.ix[b.id]]/1000}return hav(a,b)*1.35};
+/* estimation sans réseau routier : vitesse moyenne selon la distance (ville, routes, autoroute) */
+const estMin=(a,b)=>{const d=hav(a,b)*1.3,v=d<3?26:d<15?40:d<40?58:72;return d/(v*(VEH[S.veh.t][5].f||1))*60};
+/* trajet réel depuis ta position (gardé 1 minute ou 150 m) */
+const HL={};function hereLeg(a,b){if(!GRAPH||!b)return null;const k=b.id+':'+Math.round(a.lat*700)+','+Math.round(a.lon*700),c=HL[k];if(c&&Date.now()-c.t<60e3)return c.v;
+ let v=null;try{const r=routeur.route({u:M.lon2u(a.lon),v:M.lat2v(a.lat)},P(b));if(r&&isFinite(r.time))v=r.time/60}catch(e){}HL[k]={v,t:Date.now()};return v}
+const tmin=(a,b)=>{if(near(a,b))return hav(a,b)*1000/1.2/60+.3;if(a.id===-7){const v=hereLeg(a,b);if(v!=null)return v}if(MX&&a.id in MX.ix&&b.id in MX.ix){const t=MX.T[MX.ix[a.id]][MX.ix[b.id]];if(isFinite(t))return t/60}return estMin(a,b)};
+const tkm=(a,b)=>{if(MX&&a.id in MX.ix&&b.id in MX.ix){const t=MX.T[MX.ix[a.id]][MX.ix[b.id]];if(isFinite(t))return MX.L[MX.ix[a.id]][MX.ix[b.id]]/1000}return hav(a,b)*1.3};
 
 const toMin=t=>{const[h,m]=t.split(':').map(Number);return h*60+(m||0)};
 const fmt=m=>{m=Math.round(m);return String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
 const dur=m=>{m=Math.round(m);return m>=60?Math.floor(m/60)+' h '+String(m%60).padStart(2,'0'):m+' min'};
 const fdist=m=>m>=1000?(m/1000).toFixed(m>=10000?0:1).replace('.',',')+' km':(m>=100?Math.round(m/50)*50:Math.max(10,Math.round(m/10)*10))+' m';
-const OW=s=>S.mode==='pda'&&s&&s.win?s.win:null;
+const OW=s=>s&&s.win?s.win:null;
 const len=q=>{let p=DEPOT,L=0;for(const s of q){L+=tmin(p,s);p=s}return L+(S.retDep!==false?tmin(p,DEPOT):0)};
 function twoOpt(q){let b=q.slice(),imp=true,g=0;while(imp&&g++<50){imp=false;for(let i=0;i<b.length-1;i++)for(let k=i+1;k<b.length;k++){const n=b.slice(0,i).concat(b.slice(i,k+1).reverse(),b.slice(k+1));if(len(n)<len(b)-1e-9){b=n;imp=true}}}return b}
 function optimize(){
@@ -901,10 +910,21 @@ function optimize(){
  const here=S.running&&HERE&&Date.now()-HERE.t<5*60e3?{id:-7,lat:HERE.lat,lon:HERE.lon}:null;
  const start=here||(doneIds.length?byId(doneIds[doneIds.length-1]):DEPOT),end=S.retDep!==false?DEPOT:null;
  const pin=todo.find(x=>x.id===S.pin);let seq;if(pin){const r=solveTour(pin,todo.filter(x=>x!==pin),end);if(S.rev)r.reverse();seq=[pin,...r]}else{seq=solveTour(start,todo,end);if(S.rev)seq.reverse()}
+ if(!pin)seq=fixWindows(seq,start);
  S.order=doneIds.concat(seq.map(s=>s.id));
  for(const s of S.stops)if(!S.order.includes(s.id))S.order.push(s.id);
  userMoved=false;plan();
 }
+/* créneaux (pharmacies, commerces) : un arrêt qui tomberait après sa fermeture est avancé là où il coûte le moins */
+function fixWindows(seq,start){if(!seq.some(s=>OW(s)))return seq;const PER=perEff(),live=S.day===TODAY&&(S.running||nowMin()>toMin(S.start));
+ const sim=q=>{let t=live?nowMin():toMin(S.start),p=start,late=0;for(const s of q){t+=legT(p,s);const w=OW(s);if(w){if(t<w[0])t=w[0];if(t>w[1])late+=t-w[1]}t+=PER;p=s}
+  if(S.retDep!==false)t+=legT(p,DEPOT);return late*1000+t};
+ let best=seq.slice(),bv=sim(best);
+ for(let it=0;it<seq.length*2;it++){let moved=false;
+  for(let i=0;i<best.length&&!moved;i++){const s=best[i];if(!OW(s))continue;
+   for(let j=0;j<i;j++){const q=best.slice();q.splice(i,1);q.splice(j,0,s);const v=sim(q);if(v<bv-1e-6){best=q;bv=v;moved=true;break}}}
+  if(!moved)break}
+ return best}
 /* optimiseur « au plus rapide » : plus proche voisin, puis 2-opt + or-opt sur les vrais temps (asymétriques),
    puis recherche locale itérée (perturbations) tant qu'il reste du temps */
 function solveTour(start,list,end){const n=list.length;if(n<=1)return list.slice();
@@ -940,12 +960,12 @@ function optToast(before){const a=tourMin(S.order),dt=before.t-a.t,dk=before.km-
 const pauseOn=()=>false; // pause retirée
 function schedule(){ensureMatrix();let t=toMin(S.start),p=DEPOT,km=0,pd=0,first=true,w=0;const PER=perEff();S.eta={};S.warn={};S.pauseAt=null;const K=calK(),now=nowMin(),live=S.day===TODAY&&(S.running||now>toMin(S.start)||S.order.some(x=>{const y=byId(x);return y&&y.status!=='todo'}));
  for(const id of S.order){const s=byId(id);if(!s)continue;
-  w+=(near(p,s)?tmin(p,s):tmin(p,s)*K)+PER;
-  if(s.status!=='todo'&&live){if(!near(p,s))km+=tkm(p,s);if(s.at!=null){S.eta[id]=s.at;t=s.at}else{t+=tmin(p,s)*K;S.eta[id]=Math.min(t,now);t=S.eta[id]+PER}p=s;continue}
+  w+=legT(p,s)+PER;
+  if(s.status!=='todo'&&live){if(!near(p,s))km+=tkm(p,s);if(s.at!=null){S.eta[id]=s.at;t=s.at}else{t+=legT(p,s);S.eta[id]=Math.min(t,now);t=S.eta[id]+PER}p=s;continue}
   if(first&&live){t=now;if(pauseOn()&&now>=toMin(S.pause.at))pd=1;if(HERE&&Date.now()-HERE.t<3e5)p={id:-7,lat:HERE.lat,lon:HERE.lon}}first=false;
-  if(!pd&&pauseOn()&&t>=toMin(S.pause.at)){S.pauseAt=t;t+=+S.pause.dur||30;pd=1}if(!near(p,s))km+=tkm(p,s);t+=near(p,s)?tmin(p,s):tmin(p,s)*K;
+  if(!pd&&pauseOn()&&t>=toMin(S.pause.at)){S.pauseAt=t;t+=+S.pause.dur||30;pd=1}if(!near(p,s))km+=tkm(p,s);t+=legT(p,s);if(OW(s)&&t<OW(s)[0])t=OW(s)[0];
   S.eta[id]=t;if(OW(s)&&(t<OW(s)[0]||t>OW(s)[1]))S.warn[id]=1;t+=PER;p=s}
- if(S.retDep!==false){km+=tkm(p,DEPOT);t+=tmin(p,DEPOT)*K}if(!pd&&pauseOn()&&t>=toMin(S.pause.at)&&S.order.length){S.pauseAt=t;t+=+S.pause.dur||30}S.km=km;S.dur=w+(S.retDep!==false&&p!==DEPOT?tmin(p,DEPOT)*K:0)+(pd||(pauseOn()&&S.pauseAt!=null)?(+S.pause.dur||30):0);S.end=t}
+ if(S.retDep!==false){km+=tkm(p,DEPOT);t+=legT(p,DEPOT)}if(!pd&&pauseOn()&&t>=toMin(S.pause.at)&&S.order.length){S.pauseAt=t;t+=+S.pause.dur||30}S.km=km;S.dur=w+(S.retDep!==false&&p!==DEPOT?legT(p,DEPOT):0)+(pd||(pauseOn()&&S.pauseAt!=null)?(+S.pause.dur||30):0);S.end=t}
 const num=id=>S.order.indexOf(id)+1;
 const nextTodo=()=>S.order.map(byId).find(s=>s&&s.status==='todo');
 if(!S.order.length)optimize();
