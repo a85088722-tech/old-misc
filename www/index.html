@@ -1188,6 +1188,8 @@ function depotSuggest(){const el=$('#dq'),box=$('#dres');if(!el||!box)return;con
  DSUGG=adr.find(q,S.zones,{max:5}).items;box.innerHTML=DSUGG.length?DSUGG.map((r,i)=>`<button data-dep="${i}">${esc(r.label)}<small>${esc(r.cp)} ${esc(r.v)}</small></button>`).join(''):'<div class="hl mut">Aucune adresse trouvée</div>'}
 /* horaires d'un arrêt : début du trajet, arrivée, livraison */
 const ET_IC={go:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h12M13 6l6 6-6 6"/></svg>',pin:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>'};
+function bookLine(s){if(s.dep||!s.name||s.name===s.addr||s.lat==null)return '';const e=S.book&&S.book[bkey(s.name)+'|'+s.cp];
+ return e&&e.addr===s.addr?`<div class="etl">📒 Dans ton carnet d'adresses</div>`:`<div class="etl"><button class="lnk" data-badd="${s.id}">📒 ${e?'Mettre à jour':'Ajouter à'} mon carnet d'adresses</button></div>`}
 function etapes(s){if(s.dep)return '';const d=(a,b)=>a!=null&&b!=null?` · ${Math.max(0,Math.round(b-a))} min`:'';
  const b=(k,ic,lab,hint)=>`<button class="et${s[k]!=null?' on':''}" data-et="${k}" data-id="${s.id}">${ic}<span><b>${lab}</b><small>${s[k]!=null?fmt(s[k]):hint}</small></span></button>`;
  return `<div class="ets">${b('t0',ET_IC.go,'Début du trajet','Au départ')}${b('arr',ET_IC.pin,'Arrivé','Sur place')}</div>`+
@@ -1196,7 +1198,7 @@ function stopPanel(s){const n=num(s.id),N=S.order.length;
  const segs=S.order.map(id=>{const x=byId(id);return `<i class="${x.status==='ok'?'ok':x.status==='ko'?'ko':x.id===s.id?'cur':''}"></i>`}).join('');
  return `<div class="ov" data-close="1"><div class="panel"><div class="handle" style="margin-bottom:10px"></div>
  <div style="display:flex;align-items:flex-start;gap:10px"><div style="flex:1"><h2>${esc(s.name)}</h2><span class="prog"><span class="dot" style="background:${s.status==='ok'?'var(--ok)':s.status==='ko'?'var(--ko)':'var(--amb)'}"></span>${n}/${N}</span> <span class="mut" style="margin-left:6px">Arrivée ${fmt(S.eta[s.id])}</span></div><button class="fab" style="background:var(--card2)" data-act="close" aria-label="Fermer">${ic.x}</button></div>
- ${etapes(s)}<div class="acts"><button class="act a-ko" data-act="fail" data-id="${s.id}">${ic.ko}Échec</button><button class="act a-ok" data-act="okp" data-id="${s.id}">${ic.ok}Réussi</button><button class="act a-gps" data-act="gps" data-id="${s.id}">${ic.nav}GPS</button></div>
+ ${etapes(s)}${bookLine(s)}<div class="acts"><button class="act a-ko" data-act="fail" data-id="${s.id}">${ic.ko}Échec</button><button class="act a-ok" data-act="okp" data-id="${s.id}">${ic.ok}Réussi</button><button class="act a-gps" data-act="gps" data-id="${s.id}">${ic.nav}GPS</button></div>
  <label class="note2">${ic.note}<input data-note="${s.id}" value="${esc(s.note)}" placeholder="Consigne du jour (code, étage, voisin…)"></label>${memBlock(s)}
  <div class="kv">
   <div><span>Colis</span><b>${s.colis}</b>${s.status!=='todo'?`<button class="lnk" data-act="undo" data-id="${s.id}">Annuler le statut</button>`:''}</div>
@@ -1265,7 +1267,7 @@ function viewLoad(){plan();const ord=S.order.map(byId).filter(Boolean);const seq
  <button class="btn sec" data-act="unload">Tout décocher</button><div class="sample">En orange : les premiers arrêts de la tournée, qui finissent près des portes. Le plan se recalcule si la tournée change.</div></div>`}
 /* ---------- Manifeste ---------- */
 let MF=null,CAP=null,SCN=null;
-function mfInit(){if(MF)return MF;MF=new TManifeste.Manifeste(adr,()=>S.zones);MF.onChange=mfUpdate;MF.lecteur.onState=mfUpdate;return MF}
+function mfInit(){if(MF)return MF;MF=new TManifeste.Manifeste(adr,()=>S.zones);MF.carnet=bookFind;MF.onChange=mfUpdate;MF.lecteur.onState=mfUpdate;return MF}
 function viewManifest(){mfInit();MF.lecteur.init().catch(()=>{});
  return `<div class="page" id="mfP"><div class="ph"><button class="fab" style="margin:0;background:var(--card2)" data-go="map" aria-label="Retour">${ic.back}</button><h2>Manifeste</h2></div>
  <div class="mut">Filme l'écran du PDA et fais défiler : chaque nouvel écran est capté tout seul, lu dans le téléphone (sans réseau) et corrigé avec les adresses de la carte.</div>
@@ -1276,8 +1278,8 @@ function viewManifest(){mfInit();MF.lecteur.init().catch(()=>{});
 function mfUpdate(){const st=$('#mfStat');if(!st||!MF)return;const L=MF.lecteur,items=MF.list();
  const eng=L.state==='ready'?'<span>● Moteur de lecture prêt</span>':L.state==='err'?`<span style="color:#ffb547">Moteur indisponible : ${esc(L.err||'')}</span>`:`<span>Chargement du moteur de lecture… ${Math.round(L.pct*100)} %</span>`;
  st.innerHTML=`${eng}<span><b>${MF.read}</b>/${MF.photos} photo${MF.photos>1?'s':''} lue${MF.read>1?'s':''}</span>${MF.times.length?`<span><b>${(MF.avg()/1000).toFixed(1).replace('.',',')} s</b> par photo</span>`:''}<span><b>${items.length}</b> arrêt${items.length>1?'s':''}</span>${MF.queue.length||MF.busy?`<div class="mfbar"><i style="width:${MF.photos?MF.read/MF.photos*100:0}%"></i></div>`:''}${MF.error?`<span style="color:#ffb547">${esc(MF.error)}</span>`:''}`;
- const chip=s=>s==='ok'?'<span class="chip c-ok">Exacte</span>':s==='corr'?'<span class="chip c-amb">Corrigée</span>':'<span class="chip c-ko">À vérifier</span>';
- $('#mfList').innerHTML=items.length||MF.bad.length?`<h3 style="margin-top:18px">À valider</h3><div class="box">${items.map(it=>`<div class="mfi"><div><b>${esc(it.name||it.addr)}</b>${it.name?`<div class="ad">${esc(it.addr)}</div>`:''}<div class="mut" style="font-size:14px">${it.cp} ${esc(it.v)} · ${chip(it.status)}</div>${it.outside?'<div class="warn" style="font-size:13px;margin-top:4px">⚠ Hors de ta zone, c\'est bien ça ?</div>':''}${it.alts&&it.alts.length>1?`<div class="alts">${it.alts.map((a,i)=>`<button data-mfalt="${esc(it.key)}" data-i="${i}">${esc(a.addr)}<br><span class="mut" style="font-size:12px">${a.cp} ${esc(a.v)}${a.outside?' · hors zone':''}</span></button>`).join('')}</div>`:''}<small>Lu : ${esc([...it.raws][0])}${it.parcels.size?' · colis '+[...it.parcels].map(esc).join(', '):''}</small></div>
+ const chip=(s,it)=>it&&it.carnet?'<span class="chip c-blue">Carnet</span>':s==='ok'?'<span class="chip c-ok">Exacte</span>':s==='corr'?'<span class="chip c-amb">Corrigée</span>':'<span class="chip c-ko">À vérifier</span>';
+ $('#mfList').innerHTML=items.length||MF.bad.length?`<h3 style="margin-top:18px">À valider</h3><div class="box">${items.map(it=>`<div class="mfi"><div><b>${esc(it.name||it.addr)}</b>${it.name?`<div class="ad">${esc(it.addr)}</div>`:''}<div class="mut" style="font-size:14px">${it.cp} ${esc(it.v)} · ${chip(it.status,it)}</div>${it.outside?'<div class="warn" style="font-size:13px;margin-top:4px">⚠ Hors de ta zone, c\'est bien ça ?</div>':''}${it.alts&&it.alts.length>1?`<div class="alts">${it.alts.map((a,i)=>`<button data-mfalt="${esc(it.key)}" data-i="${i}">${esc(a.addr)}<br><span class="mut" style="font-size:12px">${a.cp} ${esc(a.v)}${a.outside?' · hors zone':''}</span></button>`).join('')}</div>`:''}<small>Lu : ${esc([...it.raws][0])}${it.parcels.size?' · colis '+[...it.parcels].map(esc).join(', '):''}</small></div>
   <div class="side"><div class="mfq"><button data-mfq="${esc(it.key)}" data-d="-1" aria-label="Moins de colis">−</button>${it.colis}<button data-mfq="${esc(it.key)}" data-d="1" aria-label="Plus de colis">+</button></div><button class="mfx" data-mfdel="${esc(it.key)}">Retirer</button></div></div>`).join('')}
   ${MF.bad.map((b,i)=>`<div class="mfi"><div><b style="color:#ffb547">Pas reconnu</b><small>${esc(b.raw)}</small></div><div class="side"><button class="mfx" data-mfbad="${i}">Retirer</button></div></div>`).join('')}</div>`:'';
  const nDoubt=items.filter(it=>it.status==='doute').length+MF.bad.length;
@@ -1366,7 +1368,7 @@ function menu(){const z=S.zones.length;return `<div class="menu" data-close="1">
  <button class="mi" data-go="pointage">${ic.clock} Pointage<span class="r">${esc(S.plate||'')}</span></button><button class="mi" data-go="manifest">${ic.doc} Scanner le manifeste</button><button class="mi" data-go="scan">${ic.bar} Scanner un colis</button><button class="mi" data-go="load">${ic.box} Ordre de chargement</button><button class="mi" data-act="reopt">${ic.swap} Recalculer l'ordre</button>
  <button class="mi" data-act="finish">${ic.ok} Terminer la tournée</button><button class="mi" data-act="reset" style="color:#ffb547">${ic.x} Nouvelle tournée</button>
  <div class="mh">Réglages</div>
- <button class="mi" data-go="depot">${ic.home} Dépôt<span class="r">${esc(DEPOT.addr)}</span></button><button class="mi" data-go="zone">${ic.zone} Ma zone<span class="r">${z} code${z>1?'s postaux':' postal'}</span></button><button class="mi" data-go="veh">${ic.box} Véhicule<span class="r">${VEH[S.veh.t][0]}</span></button><button class="mi" data-go="options">${ic.sliders} Options de calcul</button><button class="mi" data-go="vitesse">${camIc.replace('<svg ','<svg width="22" height="22" ')} Trafic, vitesse et radars<span class="r">${S.ttOn&&S.ttKey?'Trafic en direct':S.spAlert!==false?'Alerte':'Off'}</span></button><button class="mi" data-go="avoid">${noIc} Rues et adresses<span class="r">${(S.avoid||[]).length+Object.keys(S.mem||{}).length||''}</span></button><button class="mi" data-go="ia">${ic.spark} Recherche IA<span class="r">${aiOn()?'Activée':'Désactivée'}</span></button><button class="mi" data-act="cbtoggle">${ic.eye} Couleurs daltoniens<span class="r">${S.cb?'Activées':'Non'}</span></button><button class="mi" data-act="thmcycle">${ic.sun} Apparence<span class="r">${{auto:'Automatique',clair:'Clair',sombre:'Sombre'}[S.theme]}</span></button>
+ <button class="mi" data-go="carnet"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z"/><circle cx="12" cy="10" r="2.5"/><path d="M8.5 16c.8-1.6 2-2.4 3.5-2.4s2.7.8 3.5 2.4"/></svg> Carnet d'adresses<span class="r">${Object.keys(S.book||{}).length} client${Object.keys(S.book||{}).length>1?'s':''}</span></button><button class="mi" data-go="depot">${ic.home} Dépôt<span class="r">${esc(DEPOT.addr)}</span></button><button class="mi" data-go="zone">${ic.zone} Ma zone<span class="r">${z} code${z>1?'s postaux':' postal'}</span></button><button class="mi" data-go="veh">${ic.box} Véhicule<span class="r">${VEH[S.veh.t][0]}</span></button><button class="mi" data-go="options">${ic.sliders} Options de calcul</button><button class="mi" data-go="vitesse">${camIc.replace('<svg ','<svg width="22" height="22" ')} Trafic, vitesse et radars<span class="r">${S.ttOn&&S.ttKey?'Trafic en direct':S.spAlert!==false?'Alerte':'Off'}</span></button><button class="mi" data-go="avoid">${noIc} Rues et adresses<span class="r">${(S.avoid||[]).length+Object.keys(S.mem||{}).length||''}</span></button><button class="mi" data-go="ia">${ic.spark} Recherche IA<span class="r">${aiOn()?'Activée':'Désactivée'}</span></button><button class="mi" data-act="cbtoggle">${ic.eye} Couleurs daltoniens<span class="r">${S.cb?'Activées':'Non'}</span></button><button class="mi" data-act="thmcycle">${ic.sun} Apparence<span class="r">${{auto:'Automatique',clair:'Clair',sombre:'Sombre'}[S.theme]}</span></button>
  <button class="mi" data-go="carte" id="offmi">${ic.dl}<span style="flex:1">${offLabel()}</span></button>
  <div class="mh">Autres</div>
  <button class="mi" data-go="history">${ic.chart} Historique</button><button class="mi" data-act="demo">${ic.zone} Charger un exemple</button>
@@ -1376,7 +1378,7 @@ function render(){applyTheme();{const vw=document.getElementById('view');if(vw)v
  if(v!=='nav'&&NAV.mode)stopNav();
  if(v!=='manifest'&&CAP){CAP.stop();CAP=null}if(v!=='scan'&&SCN){SCN.stop();SCN=null}
  const _same=v===lastView,_sc=_same?[...document.querySelectorAll('#view .list,#view .page,#ovl .panel')].map(e=>e.scrollTop):null,_ovSame=ov===render._ov;render._ov=ov;
- $('#view').innerHTML=v==='nav'?viewNav():viewMap()+(v==='options'?viewOptions():v==='zone'?viewZone():v==='carte'?viewCarte():v==='history'?viewHist():v==='veh'?viewVeh():v==='load'?viewLoad():v==='manifest'?viewManifest():v==='scan'?viewScan():v==='depot'?viewDepot():v==='pointage'?viewPointage():v==='ia'?viewIA():v==='compte'?viewCompte():v==='vitesse'?viewVitesse():v==='avoid'?viewAvoid():'');
+ $('#view').innerHTML=v==='nav'?viewNav():viewMap()+(v==='options'?viewOptions():v==='zone'?viewZone():v==='carte'?viewCarte():v==='history'?viewHist():v==='veh'?viewVeh():v==='load'?viewLoad():v==='manifest'?viewManifest():v==='scan'?viewScan():v==='depot'?viewDepot():v==='pointage'?viewPointage():v==='ia'?viewIA():v==='compte'?viewCompte():v==='vitesse'?viewVitesse():v==='avoid'?viewAvoid():v==='carnet'?viewCarnet():'');
  if(v==='manifest')mfUpdate();
  $('#ovl').innerHTML=ov+(toast||'');save();
  {const vw=$('#view'),ol=$('#ovl');vw.classList.toggle('still',_same);ol.classList.toggle('still',_ovSame);
@@ -1385,7 +1387,7 @@ function render(){applyTheme();{const vw=document.getElementById('view');if(vw)v
  if(v==='nav'){navDom();follow(false)}else{if(lastView==='nav')userMoved=false;mapOverview();computeLegs()}
  lastView=v}
 function openStop(id){if(id===-1)return;ov=stopPanel(byId(id));render()}
-function afterDone(s){ov='';if(s.status!=='todo')learn(s);
+function afterDone(s){ov='';if(s.status!=='todo')learn(s);if(s.status==='ok')bookSave(s);
  toast=null;
  clearTimeout(afterDone.t);afterDone.t=setTimeout(()=>{toast=null;$('#ovl').innerHTML=ov},6000);
  if(S.view==='nav'||NAV.walk){const n=nextTodo();if(n&&near(s,n)){return walkTo(n,s)}NAV.walk=false;if(n){$('#ovl').innerHTML=toast||'';return startNav(n)}if(S.retDep!==false){$('#ovl').innerHTML=toast||'';say('Dernier arrêt terminé. Retour au dépôt');return startNav(depStop())}S.view='map'}
@@ -1546,6 +1548,30 @@ function avoidHere(){const r=NAV.route,p0=NAV.lastPos&&NAV.mode==='gps'?NAV.last
  if(name){for(let i=0;i<routeur.nS;i++){if(routeur.sn[i]!==nmI)continue;const a=routeur.sa[i];if(Math.hypot(routeur.nx[a]+routeur.OX-p0.u,routeur.ny[a]+routeur.OY-p0.v)*M.MPU<700)segs.push(i)}}else segs.push(sn.seg);
  S.avoid=(S.avoid||[]).concat([{name:name||'Rue sans nom',segs,keys:segs.map(i=>routeur.segKey(i)),lat:M.v2lat?M.v2lat(p0.v):null,t:Date.now()}]);save();applyAvoid();
  say(`${name||'Cette rue'} sera évitée`);NAV.more=false;planNav({u:p0.u,v:p0.v,avoidFast:false,h:NAV.hs},false,true);render()}
+/* ---------- carnet d'adresses : clients habituels retrouvés par leur nom ---------- */
+const bnz=t=>String(t||'').toLowerCase().replace(/œ/g,'oe').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+const BSTOP=new Set(['m','mr','mme','mlle','monsieur','madame','mademoiselle','dr','de','du','la','le','van','der','den','et']);
+function bkey(n){return bnz(n).split(' ').filter(w=>w.length>1&&!BSTOP.has(w)).sort().join(' ')}
+function blev(a,b){if(a===b)return 0;if(Math.abs(a.length-b.length)>2)return 9;const d=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]===b[j-1]?0:1));p=t}}return d[b.length]}
+function bookSave(s){if(!s||s.dep||!s.name||s.name===s.addr||s.lat==null)return;const k=bkey(s.name);if(k.split(' ').length<1||k.length<4)return;
+ S.book=S.book||{};const kk=k+'|'+s.cp,o=S.book[kk]||{k:0};S.book[kk]={n:s.name,addr:s.addr,cp:s.cp,v:s.v,lat:s.lat,lon:s.lon,k:(o.addr===s.addr?o.k:0)+1,t:Date.now()};save()}
+/* nom lu sur le manifeste → client du carnet (même nom, petites fautes tolérées) */
+function bookFind(name,pcs){if(!S.book||!name)return null;const q=bkey(name).split(' ').filter(Boolean);if(!q.length||q.join('').length<4)return null;
+ const P=new Set((pcs||[]).filter(Boolean).map(String)),hits=[];
+ for(const [k,e] of Object.entries(S.book)){const w=k.split('|')[0].split(' ');if(w.length!==q.length)continue;let ok=true,cost=0;
+  for(const t of q){let b=9;for(const x of w)b=Math.min(b,blev(t,x));if(b>(t.length>=5?1:0)){ok=false;break}cost+=b}
+  if(ok)hits.push({e,cost,pc:P.size?P.has(String(e.cp)):true})}
+ if(!hits.length)return null;hits.sort((a,b)=>(b.pc-a.pc)||(a.cost-b.cost)||(b.e.k-a.e.k));
+ const h=hits[0];if(hits[1]&&hits[1].pc===h.pc&&hits[1].cost===h.cost&&hits[1].e.addr!==h.e.addr)return null; // deux clients au même nom : on ne devine pas
+ if(P.size&&!h.pc&&h.cost>0)return null;return h.e}
+function viewCarnet(){const L=Object.entries(S.book||{}).sort((a,b)=>a[1].n.localeCompare(b[1].n));return `<div class="page"><div class="ph"><button class="fab" style="margin:0;background:var(--card2)" data-go="map" aria-label="Retour">${ic.back}</button><h2>Carnet d'adresses</h2></div>
+ <div class="mut">Chaque client livré y est ajouté avec son adresse vérifiée. Si son adresse est mal écrite sur le manifeste, l'app la retrouve grâce à son nom.</div>
+ <input class="zf" id="cbq" placeholder="Chercher un nom, une rue, une ville…" autocomplete="off" style="margin-top:14px">
+ <div class="box" id="cbl" style="margin-top:12px">${L.length?L.map(([k,e])=>`<div class="field cbi" data-s="${esc(bnz(e.n+' '+e.addr+' '+e.cp+' '+e.v))}"><span style="display:flex;flex-direction:column;min-width:0;gap:2px"><b>${esc(e.n)}</b><small class="mut" style="font-size:12.5px">${esc(e.addr)}, ${esc(e.cp)} ${esc(e.v)} · livré ${e.k} fois</small></span><button class="lnk" data-bdel="${esc(k)}">Retirer</button></div>`).join(''):'<div class="field"><span class="mut">Vide pour l\'instant : les clients s\'ajoutent tout seuls quand tu les livres.</span></div>'}</div></div>`}
+document.addEventListener('input',e=>{if(e.target.id!=='cbq')return;const q=bnz(e.target.value);for(const r of document.querySelectorAll('.cbi'))r.style.display=!q||r.dataset.s.includes(q)?'':'none'});
+document.addEventListener('click',e=>{const t=e.target.closest('[data-bdel],[data-badd]');if(!t)return;
+ if(t.dataset.bdel){if(t.dataset.ok!=='1'){t.dataset.ok='1';t.textContent='Sûr ?';setTimeout(()=>{t.dataset.ok='';t.textContent='Retirer'},3000);return}delete S.book[t.dataset.bdel];save();render()}
+ else{const s=byId(+t.dataset.badd);if(s){bookSave(s);ov=stopPanel(s);$('#ovl').innerHTML=ov}}});
 function viewAvoid(){const L=S.avoid||[];return `<div class="page avl"><div class="ph"><button class="rbtn" data-go="map" aria-label="Retour">${ic.back}</button><h2>Rues à éviter</h2></div>
  <div class="mut">Le calcul ne passe plus par ces rues, sauf s'il n'y a vraiment pas d'autre chemin.</div>
  <div class="box" style="margin-top:14px">${L.length?L.map((a,i)=>`<div class="field"><span><b>${esc(a.name)}</b><small class="mut">Ajoutée le ${new Date(a.t).toLocaleDateString('fr-BE')}</small></span><button class="chip" data-av="${i}" style="padding:9px 14px">Retirer</button></div>`).join(''):'<div class="field"><span class="mut">Aucune rue pour l’instant.</span></div>'}</div>

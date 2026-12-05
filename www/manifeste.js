@@ -289,8 +289,10 @@ class Manifeste {
   }
   _merge(e) {
     if (e.bad) { const raw = e.raw || ''; const junk = !/\*\*|JDW|·/i.test(raw) && (isMeta(raw) || (raw.match(/[A-Za-zÀ-ÿ]{3,}/g) || []).length < 2); if (!junk && !this.bad.some(b => b.raw === raw)) this.bad.push(e); return; }
-    const m = match(this.adr, e, this.zones());
-    if (!m) { const raw = e.raw || ''; if (!isMeta(raw) && (raw.match(/[A-Za-z\u00C0-\u00FF]{3,}/g) || []).length >= 2 && !this.bad.some(b => b.raw === raw)) this.bad.push({ raw: (e.name ? e.name + ' · ' : '') + raw }); return; }
+    let m = match(this.adr, e, this.zones());
+    // adresse introuvable ou douteuse : le carnet d'adresses retrouve le client par son nom
+    if ((!m || m.status === 'doute') && e.name && this.carnet) { const c = this._fromBook(e.name, e.pcs || (e.pc ? [e.pc] : [])); if (c) m = c; }
+    if (!m) { const raw = e.raw || ''; if (!isMeta(raw) && (raw.match(/[A-Za-z\u00C0-\u00FF]{3,}/g) || []).length >= 2 && !this.bad.some(b => b.raw === raw)) this.bad.push({ raw: (e.name ? e.name + ' · ' : '') + raw, name: e.name || '' }); return; }
     const key = (m.street + '|' + m.cp + '|' + (m.num || '')).toLowerCase();
     let it = this.items.get(key);
     if (!it) { it = { ...m, key, raw0: e, name: e.name ? cap(e.name) : '', parcels: new Set(), raws: new Set(), seen: 0, colisManual: null }; this.items.set(key, it); }
@@ -301,6 +303,10 @@ class Manifeste {
     it.raws.add(e.raw); it.seen++;
     if (m.status === 'ok' || (m.status === 'corr' && it.status === 'doute')) { it.status = m.status; it.alts = m.alts; }
   }
+  _fromBook(name, pcs) {
+    const c = this.carnet && this.carnet(name, pcs); if (!c) return null;
+    return { addr: c.addr, street: c.addr, num: '', cp: c.cp, v: c.v, lat: c.lat, lon: c.lon, status: 'corr', carnet: true, alts: null, outside: false };
+  }
   async aiFix(ask) {
     const tasks = [];
     for (const [k, it] of this.items) if (it.status === 'doute') tasks.push({ raw: [...it.raws][0], it, k });
@@ -308,10 +314,12 @@ class Manifeste {
     let fixed = 0;
     for (const t of tasks) {
       let r = null; try { r = await ask(t.raw); } catch (e) { }
-      if (!r || !r.street) continue;
-      const e = { street: r.street, num: r.num || null, pc: r.pc || null, pcs: r.pc ? [String(r.pc)] : null, city: r.city || '', name: t.it ? t.it.name : '', raw: t.raw };
-      const m = match(this.adr, e, this.zones());
-      if (!m || m.status === 'doute') continue;
+      let m = null, e = null;
+      if (r && r.street) { e = { street: r.street, num: r.num || null, pc: r.pc || null, pcs: r.pc ? [String(r.pc)] : null, city: r.city || '', name: t.it ? t.it.name : '', raw: t.raw }; m = match(this.adr, e, this.zones()); }
+      if (!m || m.status === 'doute') { // l'IA n'a pas trouvé : dernier essai avec le carnet d'adresses
+        const nm = t.it ? t.it.name : (t.bad && t.bad.name) || (r && r.name) || ''; const c = nm && this._fromBook(nm, r && r.pc ? [String(r.pc)] : []);
+        if (!c) continue; m = c; e = e || { street: c.addr, num: null, pc: c.cp, pcs: [c.cp], city: c.v, name: nm, raw: t.raw };
+      }
       if (t.it) {
         this.items.delete(t.k);
         const key = (m.street + '|' + m.cp + '|' + (m.num || '')).toLowerCase();
@@ -320,6 +328,7 @@ class Manifeste {
         else this.items.set(key, { ...t.it, ...m, key, status: 'corr', alts: null, ia: true });
       } else {
         this.bad = this.bad.filter(b => b !== t.bad);
+        if (m.carnet) { const key = (m.street + '|' + m.cp + '|').toLowerCase(); if (!this.items.has(key)) this.items.set(key, { ...m, key, raw0: e, name: e.name ? cap(e.name) : '', parcels: new Set(), raws: new Set([t.raw]), seen: 1, colisManual: null }); fixed++; this._emit(); continue; }
         this._merge({ ...e }); const key = (m.street + '|' + m.cp + '|' + (m.num || '')).toLowerCase(); const it = this.items.get(key); if (it) { it.ia = true; if (it.status === 'doute') it.status = 'corr'; }
       }
       fixed++; this._emit();
