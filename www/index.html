@@ -719,6 +719,30 @@ html #view .dv-sp .lim.l3{font-size:20px}
 .etl{margin:8px 2px 0;font-size:12.5px;color:var(--mut);font-variant-numeric:tabular-nums}
 .nmore2 .ets{margin:10px 0 2px}.nmore2 .et{background:#eef0f5;color:#222}.nmore2 .et small{color:#666}.nmore2 .et.on small{color:#1a84ff}.nmore2 .etl{color:#666}
 .mfbk{display:inline-flex;align-items:center;gap:5px;margin-top:8px;padding:6px 10px;border-radius:12px;background:#1a84ff1f;color:var(--acc);font-weight:700;font-size:12.5px;white-space:nowrap}.mfbk.on{background:transparent;color:var(--mut);font-weight:600;padding:6px 0}
+
+/* assistant IA */
+.tag.ai{color:#c77dff;background:#c77dff1c;display:inline-flex;align-items:center;gap:3px}.tag.ai svg{width:11px;height:11px}
+html[data-theme=light] .tag.ai{color:#7b3fc4;background:#7b3fc414}
+.ainote{display:flex;gap:8px;align-items:flex-start;margin:2px 0 10px;padding:10px 12px;border-radius:14px;background:var(--card2);font-size:13px;line-height:1.4}.ainote svg{color:#c77dff;flex:none;margin-top:1px}
+html[data-theme=light] .ainote svg{color:#7b3fc4}
+.aibars{display:flex;align-items:flex-end;gap:3px;height:30px;margin-top:6px}.aibars i{flex:1;max-width:16px;background:color-mix(in srgb,var(--blue) 35%,transparent);border-radius:3px 3px 0 0}.aibars i.h{background:var(--blue)}
+.micb{color:#1a0f2a!important;background:#c77dff!important;transition:box-shadow .3s}
+.micb.on{box-shadow:0 0 0 6px #c77dff40,0 0 0 13px #c77dff1c;animation:micP 1.2s ease-in-out infinite}
+@keyframes micP{50%{box-shadow:0 0 0 9px #c77dff33,0 0 0 18px #c77dff10}}
+.micn{pointer-events:auto;margin-left:auto;width:52px;height:52px;border-radius:50%;border:0;display:grid;place-items:center;box-shadow:0 6px 16px #0004}
+.vxc{position:absolute;left:12px;right:64px;z-index:6;display:flex;flex-direction:column;gap:7px;pointer-events:none}
+.vxc.n{left:0;right:0;bottom:calc(100% + 72px)}
+.vxc .bu{max-width:86%;padding:9px 12px;border-radius:16px;font-size:14px;line-height:1.35;animation:toastIn .3s;box-shadow:0 4px 14px #0003}
+.vxc .bu.me{align-self:flex-end;background:var(--blue);color:#fff;border-bottom-right-radius:5px}
+.vxc .bu.ia{align-self:flex-start;background:#1c2330;color:#f2f5f9;border:1px solid #2f3747;border-bottom-left-radius:5px}
+.vxc .lis{align-self:flex-end;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#c77dff;background:#1c2330e6;padding:5px 10px;border-radius:12px;max-width:86%}
+.wave{display:flex;gap:2px;align-items:center;height:14px}.wave i{width:3px;height:6px;background:#c77dff;border-radius:2px;animation:wv .9s ease-in-out infinite}.wave i:nth-child(2){animation-delay:.15s}.wave i:nth-child(3){animation-delay:.3s}.wave i:nth-child(4){animation-delay:.45s}
+@keyframes wv{50%{height:14px}}
+.bsum{margin:6px 0 10px;padding:14px 16px;border-radius:18px;background:linear-gradient(135deg,#5b5ff6,#1a84ff);color:#fff}.bsum small{display:block;font-size:13px;opacity:.88}.bsum b{display:block;font-size:30px;line-height:1.15;margin:2px 0}
+.bkp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}.bkp div{background:var(--card);border-radius:14px;padding:11px 13px}.bkp b{display:block;font-size:20px}.bkp span{font-size:12px;color:var(--mut)}
+.bins{display:flex;gap:11px;align-items:flex-start;background:var(--card);border-radius:14px;padding:11px 13px;margin-bottom:8px;font-size:13.5px}.bins b{display:block;font-size:14px}.bins span{color:var(--mut)}
+.bins .dot{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;flex:none}.bins .dot svg{width:17px;height:17px}
+.bins .dot.lost{background:#ff95001f;color:#ff9500}.bins .dot.gain{background:#38a8f01f;color:#38a8f0}.bins .dot.tip{background:#c77dff1f;color:#c77dff}
 </style>
 </head>
 <body>
@@ -875,17 +899,17 @@ const calK=()=>1;
 /* ton rythme réel, appris à part en ville (trajets lents) et sur route (trajets rapides) */
 const isCity=(a,b)=>{const m=tmin(a,b);return m<=0||tkm(a,b)/(m/60)<45};
 const legK=(a,b)=>{const C=S.cal2;if(!C)return 1;const c=isCity(a,b),k=c?C.kc:C.kr,n=c?C.nc:C.nr;return n>=3&&k?Math.max(.8,Math.min(1.6,k)):1};
-const legT=(a,b)=>near(a,b)?tmin(a,b):tmin(a,b)*legK(a,b);
+const legT=(a,b,t)=>near(a,b)?tmin(a,b):tmin(a,b)*legK(a,b)*hourK(t);
 const perEff=()=>S.cal2&&S.cal2.ns>=3?S.cal2.st:S.per;
 /* apprend ton vrai rythme : temps réel entre deux arrêts comparé au temps prévu (hors pauses) */
 function learn(s){s.at=nowMin();const C=S.cal2=S.cal2||{st:S.per,ns:0},ema=(o,x,n)=>n?o*.8+x*.2:x;C.nc=C.nc||0;C.nr=C.nr||0;
  // vitesse réelle : seulement quand « Début du trajet » et « Arrivé » sont marqués
  const prev=S.order.map(byId).filter(x=>x&&x!==s&&x.status!=='todo'&&x.at!=null).sort((a,b)=>b.at-a.at)[0];
  const drive=prev&&!near(prev,s)?tmin(prev,s):0;
- if(s.t0!=null&&s.arr!=null&&s.arr>s.t0&&s.arr-s.t0<120&&drive>=2){const k=Math.max(.6,Math.min(1.8,(s.arr-s.t0)/drive));if(isCity(prev,s)){C.kc=ema(C.kc||1,k,C.nc);C.nc++}else{C.kr=ema(C.kr||1,k,C.nr);C.nr++}}
+ if(s.t0!=null&&s.arr!=null&&s.arr>s.t0&&s.arr-s.t0<120&&drive>=2){const k=Math.max(.6,Math.min(1.8,(s.arr-s.t0)/drive));lrnDH(s.t0,k/legK(prev,s));if(isCity(prev,s)){C.kc=ema(C.kc||1,k,C.nc);C.nc++}else{C.kr=ema(C.kr||1,k,C.nr);C.nr++}}
  // temps passé à chaque arrêt : « Arrivé » → « Réussi », sinon écart entre deux livraisons moins la route
  let st=null;if(s.arr!=null&&s.at>=s.arr&&s.at-s.arr<45)st=s.at-s.arr;else if(prev){const gap=s.at-prev.at;if(gap>0&&gap<60)st=gap-legT(prev,s)}
- if(st!=null){C.st=ema(C.st,Math.max(.5,Math.min(25,st)),C.ns);C.ns++}}
+ if(st!=null){C.st=ema(C.st,Math.max(.5,Math.min(25,st)),C.ns);C.ns++;lrnCl(s,Math.max(.5,Math.min(30,st)))}}
 const NEAR=.1;const near=(a,b)=>a&&b&&a.id>0&&b.id>0&&hav(a,b)<NEAR;
 /* estimation sans réseau routier : vitesse moyenne selon la distance (ville, routes, autoroute) */
 const estMin=(a,b)=>{const d=hav(a,b)*1.3,v=d<3?26:d<15?40:d<40?58:72;return d/(v*(VEH[S.veh.t][5].f||1))*60};
@@ -917,8 +941,8 @@ function optimize(){
 }
 /* créneaux (pharmacies, commerces) : un arrêt qui tomberait après sa fermeture est avancé là où il coûte le moins */
 function fixWindows(seq,start){if(!seq.some(s=>OW(s)))return seq;const PER=perEff(),live=S.day===TODAY&&(S.running||nowMin()>toMin(S.start));
- const sim=q=>{let t=live?nowMin():toMin(S.start),p=start,late=0;for(const s of q){t+=legT(p,s);const w=OW(s);if(w){if(t<w[0])t=w[0];if(t>w[1])late+=t-w[1]}t+=PER;p=s}
-  if(S.retDep!==false)t+=legT(p,DEPOT);return late*1000+t};
+ const sim=q=>{let t=live?nowMin():toMin(S.start),p=start,late=0;for(const s of q){t+=legT(p,s,t);const w=OW(s);if(w){if(t<w[0])t=w[0];if(t>w[1])late+=t-w[1]}t+=perStop(s);p=s}
+  if(S.retDep!==false)t+=legT(p,DEPOT,t);return late*1000+t};
  let best=seq.slice(),bv=sim(best);
  for(let it=0;it<seq.length*2;it++){let moved=false;
   for(let i=0;i<best.length&&!moved;i++){const s=best[i];if(!OW(s))continue;
@@ -958,14 +982,14 @@ function optToast(before){const a=tourMin(S.order),dt=before.t-a.t,dk=before.km-
  toast=`<div class="toast"><div class="tr">${ic.swap} ${dt>=1?`Ordre optimisé : ${Math.round(dt)} min${dk>=.5?' et '+dk.toFixed(dk>=10?0:1).replace('.',',')+' km':''} de moins`:'Ordre vérifié : c’était déjà le plus rapide'}</div></div>`;
  clearTimeout(optToast.t);optToast.t=setTimeout(()=>{toast=null;$('#ovl').innerHTML=ov},3500)}
 const pauseOn=()=>false; // pause retirée
-function schedule(){ensureMatrix();let t=toMin(S.start),p=DEPOT,km=0,pd=0,first=true,w=0;const PER=perEff();S.eta={};S.warn={};S.pauseAt=null;const K=calK(),now=nowMin(),live=S.day===TODAY&&(S.running||now>toMin(S.start)||S.order.some(x=>{const y=byId(x);return y&&y.status!=='todo'}));
+function schedule(){ensureMatrix();let t=toMin(S.start),p=DEPOT,km=0,pd=0,first=true,w=0;const PER=perEff();S.eta={};S.warn={};S.pauseAt=null;S.hkN=null;const K=calK(),now=nowMin(),live=S.day===TODAY&&(S.running||now>toMin(S.start)||S.order.some(x=>{const y=byId(x);return y&&y.status!=='todo'}));
  for(const id of S.order){const s=byId(id);if(!s)continue;
-  w+=legT(p,s)+PER;
-  if(s.status!=='todo'&&live){if(!near(p,s))km+=tkm(p,s);if(s.at!=null){S.eta[id]=s.at;t=s.at}else{t+=legT(p,s);S.eta[id]=Math.min(t,now);t=S.eta[id]+PER}p=s;continue}
+  w+=legT(p,s)+perStop(s);
+  if(s.status!=='todo'&&live){if(!near(p,s))km+=tkm(p,s);if(s.at!=null){S.eta[id]=s.at;t=s.at}else{t+=legT(p,s);S.eta[id]=Math.min(t,now);t=S.eta[id]+perStop(s)}p=s;continue}
   if(first&&live){t=now;if(pauseOn()&&now>=toMin(S.pause.at))pd=1;if(HERE&&Date.now()-HERE.t<3e5)p={id:-7,lat:HERE.lat,lon:HERE.lon}}first=false;
-  if(!pd&&pauseOn()&&t>=toMin(S.pause.at)){S.pauseAt=t;t+=+S.pause.dur||30;pd=1}if(!near(p,s))km+=tkm(p,s);t+=legT(p,s);if(OW(s)&&t<OW(s)[0])t=OW(s)[0];
-  S.eta[id]=t;if(OW(s)&&(t<OW(s)[0]||t>OW(s)[1]))S.warn[id]=1;t+=PER;p=s}
- if(S.retDep!==false){km+=tkm(p,DEPOT);t+=legT(p,DEPOT)}if(!pd&&pauseOn()&&t>=toMin(S.pause.at)&&S.order.length){S.pauseAt=t;t+=+S.pause.dur||30}S.km=km;S.dur=w+(S.retDep!==false&&p!==DEPOT?legT(p,DEPOT):0)+(pd||(pauseOn()&&S.pauseAt!=null)?(+S.pause.dur||30):0);S.end=t}
+  if(!pd&&pauseOn()&&t>=toMin(S.pause.at)){S.pauseAt=t;t+=+S.pause.dur||30;pd=1}if(!near(p,s)){km+=tkm(p,s);const hk=hourK(t);if(Math.abs(hk-1)>=.08&&(!S.hkN||Math.abs(hk-1)>Math.abs(S.hkN.k-1)))S.hkN={k:hk,h:Math.floor(t/60)%24}}t+=legT(p,s,t);if(OW(s)&&t<OW(s)[0])t=OW(s)[0];
+  S.eta[id]=t;if(OW(s)&&(t<OW(s)[0]||t>OW(s)[1]))S.warn[id]=1;t+=perStop(s);p=s}
+ if(S.retDep!==false){km+=tkm(p,DEPOT);t+=legT(p,DEPOT,t)}if(!pd&&pauseOn()&&t>=toMin(S.pause.at)&&S.order.length){S.pauseAt=t;t+=+S.pause.dur||30}S.km=km;S.dur=w+(S.retDep!==false&&p!==DEPOT?legT(p,DEPOT):0)+(pd||(pauseOn()&&S.pauseAt!=null)?(+S.pause.dur||30):0);S.end=t}
 const num=id=>S.order.indexOf(id)+1;
 const nextTodo=()=>S.order.map(byId).find(s=>s&&s.status==='todo');
 if(!S.order.length)optimize();
@@ -1134,18 +1158,18 @@ function chipsFor(s,full){let c=`<span class="chip ${OW(s)?'c-amb':''}">${esc(s.
  return c}
 function viewMap(){if(S.pick&&byId(S.pick)){const s=byId(S.pick);return `<svg class="pickx" viewBox="0 0 24 24"><path d="M12 23s-8-7-8-13a8 8 0 0 1 16 0c0 6-8 13-8 13z" fill="#1a84ff" stroke="#fff" stroke-width="1.6"/><circle cx="12" cy="10" r="3" fill="#fff"/></svg><div class="pickbar"><b>Déplace la carte sous l'épingle</b><small>${esc(s.name||s.addr)} · ${esc(s.addr)}</small><div><button class="btn sec" data-ea="cancel" data-id="${s.id}">Annuler</button><button class="btn" data-ea="ok" data-id="${s.id}">Valider ici</button></div></div>`}else S.pick=null;const cur=S.running?nextTodo():null;const mode=MODES.find(m=>m[0]===S.mode)[1];
  let pz=S.pauseAt==null;const items=S.order.map(byId).filter(Boolean).map(s=>{const pzr=!pz&&S.eta[s.id]>S.pauseAt?(pz=true,`<div class="pausei"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><path d="M17 8h1a4 4 0 1 1 0 8h-1M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4zM6 2v2M10 2v2M14 2v2"/></svg> Pause ${+S.pause.dur||30} min · vers ${fmt(S.pauseAt)}</div>`):'';const st=s.status==='ok'?'ok':s.status==='ko'?'ko':cur&&cur.id===s.id?'cur':'';
-  const tags=(s.status==='ok'?`<span class="tag ok">✓ Livré${s.at!=null?' '+fmt(s.at):''}</span>`:s.status==='ko'?`<span class="tag ko">Échec</span>`:'')+(s.dn!=null?`<span class="tag">D${s.dn}</span>`:'')+(s.colis>1?`<span class="tag">${s.colis} colis</span>`:'')+(OW(s)?`<span class="tag amb">${fmt(OW(s)[0])}–${fmt(OW(s)[1])}</span>`:'')+(S.warn[s.id]&&s.status==='todo'?`<span class="tag ko">Hors créneau</span>`:'')+(near(byId(S.order[S.order.indexOf(s.id)-1]),s)?`<span class="tag walk">À pied · ${Math.max(10,Math.round(hav(byId(S.order[S.order.indexOf(s.id)-1]),s)*100)*10)} m</span>`:'')+(memOf(s)?`<span class="tag mem">${memOf(s).u!=null?'Place mémorisée':'Note'}</span>`:'');
+  const tags=(s.status==='ok'?`<span class="tag ok">✓ Livré${s.at!=null?' '+fmt(s.at):''}</span>`:s.status==='ko'?`<span class="tag ko">Échec</span>`:'')+(s.dn!=null?`<span class="tag">D${s.dn}</span>`:'')+(s.colis>1?`<span class="tag">${s.colis} colis</span>`:'')+(OW(s)?`<span class="tag amb">${fmt(OW(s)[0])}–${fmt(OW(s)[1])}</span>`:'')+(S.warn[s.id]&&s.status==='todo'?`<span class="tag ko">Hors créneau</span>`:'')+(near(byId(S.order[S.order.indexOf(s.id)-1]),s)?`<span class="tag walk">À pied · ${Math.max(10,Math.round(hav(byId(S.order[S.order.indexOf(s.id)-1]),s)*100)*10)} m</span>`:'')+(memOf(s)?`<span class="tag mem">${memOf(s).u!=null?'Place mémorisée':'Note'}</span>`:'')+clTag(s);
   return pzr+`<button class="it ${st}" data-open="${s.id}"><span class="nb2" title="Arrêt ${num(s.id)}">${s.status==='ok'?'✓':s.status==='ko'?'✕':num(s.id)}</span><div><b>${esc(s.name&&s.name!==s.addr?s.name:s.addr)}</b><div class="ad">${esc(s.addr)}, ${esc(s.v)}</div><div class="meta">${tags}</div></div><span class="tm">${fmt(S.eta[s.id])}</span></button>`}).join('');
  const left=S.order.map(byId).filter(s=>s&&s.status==='todo').length;
  const shH=S.sheet==='min'?'(150px + env(safe-area-inset-bottom))':S.sheet==='full'?'88%':'46%';
  return `<div class="topbar"><button class="rbtn" data-act="menu" aria-label="Menu">${ic.menu}</button>${S.stops.length?`<button class="sum" data-go="options"><span>${dur(S.dur)}</span><span class="d">·</span><span>${S.km.toFixed(0)} km</span><small>${esc(mode)} ${ic.chev}</small></button>`:''}</div>
  ${loadMsg?`<div class="load">${esc(loadMsg)}</div>`:''}
  ${S.running?`<button class="runchip" data-act="stop">${ic.sq} Arrêter la tournée</button>`:''}
- <button class="rbtn recenter${S.sheet==='full'?' hid':''}${S.sat?' on':''}" style="bottom:calc(${shH} + 116px)" data-act="sat" aria-label="${S.sat?'Vue plan':'Vue satellite'}">${S.sat?'<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg>':'<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg>'}</button><button class="rbtn recenter${S.sheet==='full'?' hid':''}" style="bottom:calc(${shH} + 64px)" data-me="1" aria-label="Ma position">${ic.loc}</button><button class="rbtn recenter${S.sheet==='full'?' hid':''}" style="bottom:calc(${shH} + 12px)" data-act="fitall" aria-label="Voir toute la tournée">${ic.target}</button>
+ <button class="rbtn recenter${S.sheet==='full'?' hid':''}${S.sat?' on':''}" style="bottom:calc(${shH} + 116px)" data-act="sat" aria-label="${S.sat?'Vue plan':'Vue satellite'}">${S.sat?'<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg>':'<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg>'}</button><button class="rbtn recenter${S.sheet==='full'?' hid':''}" style="bottom:calc(${shH} + 64px)" data-me="1" aria-label="Ma position">${ic.loc}</button>${aiSet('voice')&&S.stops.length?`<button class="rbtn recenter micb${VX.on?' on':''}${S.sheet==='full'?' hid':''}" style="bottom:calc(${shH} + 168px)" data-act="mic" aria-label="Assistant vocal">${AI_IC.mic}</button><div class="vxc" id="vxc" style="bottom:calc(${shH} + 12px)">${vxInner()}</div>`:''}<button class="rbtn recenter${S.sheet==='full'?' hid':''}" style="bottom:calc(${shH} + 12px)" data-act="fitall" aria-label="Voir toute la tournée">${ic.target}</button>
  <div class="attr${S.sheet==='full'?' hid':''}" style="bottom:calc(${shH} + 8px)">© OpenStreetMap${S.sat?' · Photos SPW, Digitaal Vlaanderen':''}</div>
  <div class="sheet ${S.sheet==='full'?'big':S.sheet==='min'?'min':''}" id="sheet"><button class="hwrap" id="hwrap" data-act="big" aria-label="Agrandir ou réduire la liste"><div class="handle"></div></button>
  <div class="srow"><label class="search">${ic.search}<input id="q" placeholder="Ajouter une adresse" autocomplete="off"><button class="ib" data-go="scan" aria-label="Scanner un colis">${ic.bar}</button></label><button class="scanbtn" data-go="manifest" aria-label="Scanner le manifeste">${ic.doc}</button><div id="sugg"></div></div>
- ${lwHtml(liveWarn())}<div class="list"><button class="it dep" data-go="depot"><span class="nb2">${ic.home}</span><div><b>Dépôt</b><div class="ad">${esc(DEPOT.addr)}, ${esc(DEPOT.v)}</div></div><span class="tm">${S.start}<br><span class="edit">Modifier</span></span></button>${items}${S.stops.length?`<button class="it dep" data-act="godep"><span class="nb2">${ic.home}</span><div><b>Retour au dépôt</b><div class="ad">${esc(DEPOT.addr)}, ${esc(DEPOT.v)}</div></div><span class="tm">≈ ${fmt(S.end)}<br><span class="edit">GPS</span></span></button>`:''}
+ ${lwHtml(liveWarn())}${hkHtml()}<div class="list"><button class="it dep" data-go="depot"><span class="nb2">${ic.home}</span><div><b>Dépôt</b><div class="ad">${esc(DEPOT.addr)}, ${esc(DEPOT.v)}</div></div><span class="tm">${S.start}<br><span class="edit">Modifier</span></span></button>${items}${S.stops.length?`<button class="it dep" data-act="godep"><span class="nb2">${ic.home}</span><div><b>Retour au dépôt</b><div class="ad">${esc(DEPOT.addr)}, ${esc(DEPOT.v)}</div></div><span class="tm">≈ ${fmt(S.end)}<br><span class="edit">GPS</span></span></button>`:''}
  ${S.stops.length?`<div class="sample">${S.stops.length} arrêt${S.stops.length>1?'s':''} · ${left} restant${left>1?'s':''} · fin prévue ${fmt(S.end)}</div>`:`<div class="empty2"><b>Aucune tournée</b><div class="mut">Photographie ton manifeste ou ajoute une adresse.</div><button class="btn" data-go="manifest">${ic.doc} Scanner le manifeste</button><button class="btn sec" data-act="addfocus">${ic.search} Ajouter une adresse</button></div>`}</div></div>
  ${!S.stops.length?'':left?`<button class="cta" data-act="${S.running?'resume':'start'}">${S.running?'Reprendre la livraison':'Démarrer la tournée'}</button>`:`<button class="cta" data-act="finish">Terminer la tournée</button>`}`}
 let aiLast='';
@@ -1187,7 +1211,7 @@ function viewIA(){return `<div class="page"><div class="ph"><button class="rbtn"
  <button class="btn" data-act="aisave">Enregistrer et tester</button><div id="aires" class="mut" style="margin-top:10px;text-align:center">${S.aiModel?`Modèle utilisé : ${esc(S.aiModel)}`:''}</div>
  ${aiOn()?`<button class="btn sec" style="color:#ffb547" data-act="aioff">Désactiver la recherche IA</button>`:''}
  <div class="box" style="padding:4px 16px 14px;font-size:14px;line-height:1.5;margin-top:22px"><p><b>Où trouver la clé ?</b> Sur aistudio.google.com → « Get API key » → « Create API key ». L'app essaie d'abord l'API Gemini, puis Vertex AI si besoin.</p><p>La clé reste uniquement dans ce téléphone : elle n'est pas dans le code de l'app et personne d'autre ne la voit. Si tu installes Casario sur le téléphone d'un chauffeur, il faudra la saisir aussi chez lui.</p></div></div>`}
-function keepSet(){const K={};for(const k of ['cb','hist','zones','mode','mapStyle','mute','veh','perRow','depot','theme','aiKey','aiModel','aiKind','aiUrl','plate','start','per','v3','sheet','navDark','acct','radars','spAlert','spTol','radOn','retDep','drive','mem','avoid','pause','sideOn','radImp','navView','navZoom','navLight','ttKey','ttOn'])if(S[k]!==undefined)K[k]=S[k];return K}
+function keepSet(){const K={};for(const k of ['cb','hist','zones','mode','mapStyle','mute','veh','perRow','depot','theme','aiKey','aiModel','aiKind','aiUrl','plate','start','per','v3','sheet','navDark','acct','radars','spAlert','spTol','radOn','retDep','drive','mem','avoid','pause','sideOn','radImp','navView','navZoom','navLight','ttKey','ttOn','book','cal2','lrn','ai','bil'])if(S[k]!==undefined)K[k]=S[k];return K}
 const nowHM=()=>{const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
 function punch(){if(!S.punch||S.punch.day!==TODAY)S.punch={day:TODAY};return S.punch}
 const PT=[['triage','Début du triage','Tri des colis au dépôt'],['charge','Début du chargement','Chargement de la camionnette'],['depart','Départ de la tournée','Sert d\'heure de départ pour calculer la tournée'],['retour','Retour au dépôt','Fin réelle de la journée']];
@@ -1234,7 +1258,7 @@ function stopPanel(s){const n=num(s.id),N=S.order.length;
  ${etapes(s)}${bookLine(s)}<div class="acts"><button class="act a-ko" data-act="fail" data-id="${s.id}">${ic.ko}Échec</button><button class="act a-ok" data-act="okp" data-id="${s.id}">${ic.ok}Réussi</button><button class="act a-gps" data-act="gps" data-id="${s.id}">${ic.nav}GPS</button></div>
  <label class="note2">${ic.note}<input data-note="${s.id}" value="${esc(s.note)}" placeholder="Consigne du jour (code, étage, voisin…)"></label>${memBlock(s)}
  <div class="kv">
-  <div><span>Colis</span><b>${s.colis}</b>${s.status!=='todo'?`<button class="lnk" data-act="undo" data-id="${s.id}">Annuler le statut</button>`:''}</div>
+  <div><span>Colis</span><b>${s.colis}</b>${s.status!=='todo'?`<button class="lnk" data-act="undo" data-id="${s.id}">Annuler le statut</button>`:''}</div>${aiStopRow(s)}
   ${s.dn!=null||s.win?`<div><span>Manifeste</span><b>${s.dn!=null?'D'+s.dn:''}${s.win?`${s.dn!=null?' · ':''}créneau ${fmt(s.win[0])}–${fmt(s.win[1])}`:''}</b></div>`:''}
   <div><span>Camionnette</span><b>${esc(s.place||'—')}</b></div>
   <div><span>Adresse</span><b>${esc(s.addr)}<small>${s.cp} ${esc(s.v)}${s.manual?' · point placé à la main':''}</small></b><button class="lnk" data-ea="open" data-id="${s.id}">Modifier</button></div>
@@ -1255,7 +1279,7 @@ function viewNav(){const s=NAV.target;if(!s){S.view='map';return viewMap()}
  <div class="radb" id="nvRad"></div><div class="nwarn" id="nvW"></div><div class="tfwrap" id="nvTf">${tfHtml()}</div>
  ${NAV.views?navViewsHtml():''}<div class="nside"><button class="nb" data-nv="open" aria-label="Vue de la carte">${ic.layers.replace('width="28" height="28"','width="22" height="22"')}</button><button class="nb" data-act="drive" aria-label="Mode conduite">${wheelIc}</button><button class="nb" data-act="radar" aria-label="Signaler un radar">${camIc.replace('<svg ','<svg width="22" height="22" ')}</button><button class="nb" id="nvM" data-act="mute" aria-label="Son">${S.mute?ic.mute:ic.sound}</button><button class="nb" id="nvC" data-act="recenter" aria-label="Recentrer">${ic.loc}</button><button class="nb" data-act="nmore" aria-label="Plus d'options"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button></div>
  ${NAV.more?`<div class="nmore"><button data-nv="open">${ic.compass.replace('width="30" height="30"','width="20" height="20"')} Vue de la carte</button><button data-act="layer">${ic.layers.replace('width="28" height="28"','width="20" height="20"')} ${S.navDark?'Carte de jour':'Carte de nuit'}</button>${s.dep?'':`<button data-n7="memhere">${pinIc.replace('<svg ','<svg width="20" height="20" ')} Je suis garé ici (mémoriser)</button>`}<button data-n7="avoid">${noIc} Éviter cette rue</button><button data-act="skip" data-id="${s.id}">${ic.skip.replace('width="26" height="26"','width="20" height="20"')} Passer cet arrêt</button><button data-open="${s.id}">${ic.clock.replace('width="26" height="26"','width="20" height="20"')} Fiche</button>${NAV.mode==='sim'?`<button data-act="simtoggle">▶ ${NAV.simPause?'Reprendre la simulation':'Mettre la simulation en pause'}</button>`:''}<button data-go="options">${ic.gear.replace('width="22" height="22"','width="20" height="20"')} Réglages</button></div>`:''}
- <span class="nattr">© OpenStreetMap</span><div class="nsheet${NAV.open?' open':''}" id="nvSh"><div class="nfloat"><div class="speed"><b id="nvS">0</b><small>km/h</small></div><div class="lim" id="nvL"></div><div class="spill" id="nvN"></div></div>
+ <span class="nattr">© OpenStreetMap</span><div class="nsheet${NAV.open?' open':''}" id="nvSh"><div class="nfloat"><div class="speed"><b id="nvS">0</b><small>km/h</small></div><div class="lim" id="nvL"></div><div class="spill" id="nvN"></div>${aiSet('voice')?`<button class="micn micb${VX.on?' on':''}" data-act="mic" aria-label="Assistant vocal">${AI_IC.mic}</button>`:''}</div><div class="vxc n" id="vxc">${vxInner()}</div>
  <button class="nhand" id="nvH" aria-label="Afficher plus"><i></i></button>
  <div class="nmain">${s.dep?`<span class="bd" style="background:#38a8f0;color:#fff">${ic.home}</span>`:`<span class="bd">${num(s.id)}</span>`}<div class="inf"><b id="nvR">–</b><small><span id="nvD"></span>${s.dep?'Retour au dépôt':`Arrêt ${num(s.id)} sur ${S.order.length} · ${esc(s.name)}`}</small><small class="nxt" id="nvNx"></small></div><button class="nok" data-act="${s.dep?'depok':'okp'}" data-id="${s.id}">${ic.ok} ${s.dep?'Au dépôt':'Réussi'}</button></div>
  <div class="nmore2"${s.dep?' style="display:none"':''}><div class="ad">${esc(s.addr)}</div><div class="sub">${s.cp} ${esc(s.v)} · ${s.colis} colis${s.place?' · '+esc(s.place):''}</div>${s.note?`<div class="cons">${ic.note} ${esc(s.note)}</div>`:''}${memOf(s)&&memOf(s).note?`<div class="cons" style="color:var(--blue)">${pinIc.replace('<svg ','<svg width="18" height="18" ')} ${esc(memOf(s).note)}</div>`:''}
@@ -1399,9 +1423,9 @@ function menu(){const z=S.zones.length;return `<div class="menu" data-close="1">
  ${S.acct?`<button class="mi" data-go="compte"><span class="acav">${esc((S.acct.prenom[0]||'')+(S.acct.nom?S.acct.nom[0]:'')).toUpperCase()}</span><span><b style="display:block">${esc(S.acct.prenom+' '+(S.acct.nom||''))}</b><small class="mut" style="font-weight:500">Mon compte</small></span></button>`:''}
  <div class="mh">Tournée</div>
  <button class="mi" data-go="pointage">${ic.clock} Pointage<span class="r">${esc(S.plate||'')}</span></button><button class="mi" data-go="manifest">${ic.doc} Scanner le manifeste</button><button class="mi" data-go="scan">${ic.bar} Scanner un colis</button><button class="mi" data-go="load">${ic.box} Ordre de chargement</button><button class="mi" data-act="reopt">${ic.swap} Recalculer l'ordre</button>
- <button class="mi" data-act="finish">${ic.ok} Terminer la tournée</button><button class="mi" data-act="reset" style="color:#ffb547">${ic.x} Nouvelle tournée</button>
+ <button class="mi" data-go="bilan">${AI_IC.chart} Bilan du jour</button><button class="mi" data-act="finish">${ic.ok} Terminer la tournée</button><button class="mi" data-act="reset" style="color:#ffb547">${ic.x} Nouvelle tournée</button>
  <div class="mh">Réglages</div>
- <button class="mi" data-go="carnet"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z"/><circle cx="12" cy="10" r="2.5"/><path d="M8.5 16c.8-1.6 2-2.4 3.5-2.4s2.7.8 3.5 2.4"/></svg> Carnet d'adresses<span class="r">${Object.keys(S.book||{}).length} client${Object.keys(S.book||{}).length>1?'s':''}</span></button><button class="mi" data-go="depot">${ic.home} Dépôt<span class="r">${esc(DEPOT.addr)}</span></button><button class="mi" data-go="zone">${ic.zone} Ma zone<span class="r">${z} code${z>1?'s postaux':' postal'}</span></button><button class="mi" data-go="veh">${ic.box} Véhicule<span class="r">${VEH[S.veh.t][0]}</span></button><button class="mi" data-go="options">${ic.sliders} Options de calcul</button><button class="mi" data-go="vitesse">${camIc.replace('<svg ','<svg width="22" height="22" ')} Trafic, vitesse et radars<span class="r">${S.ttOn&&S.ttKey?'Trafic en direct':S.spAlert!==false?'Alerte':'Off'}</span></button><button class="mi" data-go="avoid">${noIc} Rues et adresses<span class="r">${(S.avoid||[]).length+Object.keys(S.mem||{}).length||''}</span></button><button class="mi" data-go="ia">${ic.spark} Recherche IA<span class="r">${aiOn()?'Activée':'Désactivée'}</span></button><button class="mi" data-act="cbtoggle">${ic.eye} Couleurs daltoniens<span class="r">${S.cb?'Activées':'Non'}</span></button><button class="mi" data-act="thmcycle">${ic.sun} Apparence<span class="r">${{auto:'Automatique',clair:'Clair',sombre:'Sombre'}[S.theme]}</span></button>
+ <button class="mi" data-go="assist">${AI_IC.spark.replace('width="14" height="14"','width="22" height="22"')} Assistant IA<span class="r">${aiCount()}</span></button><button class="mi" data-go="carnet"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z"/><circle cx="12" cy="10" r="2.5"/><path d="M8.5 16c.8-1.6 2-2.4 3.5-2.4s2.7.8 3.5 2.4"/></svg> Carnet d'adresses<span class="r">${Object.keys(S.book||{}).length} client${Object.keys(S.book||{}).length>1?'s':''}</span></button><button class="mi" data-go="depot">${ic.home} Dépôt<span class="r">${esc(DEPOT.addr)}</span></button><button class="mi" data-go="zone">${ic.zone} Ma zone<span class="r">${z} code${z>1?'s postaux':' postal'}</span></button><button class="mi" data-go="veh">${ic.box} Véhicule<span class="r">${VEH[S.veh.t][0]}</span></button><button class="mi" data-go="options">${ic.sliders} Options de calcul</button><button class="mi" data-go="vitesse">${camIc.replace('<svg ','<svg width="22" height="22" ')} Trafic, vitesse et radars<span class="r">${S.ttOn&&S.ttKey?'Trafic en direct':S.spAlert!==false?'Alerte':'Off'}</span></button><button class="mi" data-go="avoid">${noIc} Rues et adresses<span class="r">${(S.avoid||[]).length+Object.keys(S.mem||{}).length||''}</span></button><button class="mi" data-go="ia">${ic.spark} Recherche IA<span class="r">${aiOn()?'Activée':'Désactivée'}</span></button><button class="mi" data-act="cbtoggle">${ic.eye} Couleurs daltoniens<span class="r">${S.cb?'Activées':'Non'}</span></button><button class="mi" data-act="thmcycle">${ic.sun} Apparence<span class="r">${{auto:'Automatique',clair:'Clair',sombre:'Sombre'}[S.theme]}</span></button>
  <button class="mi" data-go="carte" id="offmi">${ic.dl}<span style="flex:1">${offLabel()}</span></button>
  <div class="mh">Autres</div>
  <button class="mi" data-go="history">${ic.chart} Historique</button><button class="mi" data-act="demo">${ic.zone} Charger un exemple</button>
@@ -1411,7 +1435,7 @@ function render(){applyTheme();{const vw=document.getElementById('view');if(vw)v
  if(v!=='nav'&&NAV.mode)stopNav();
  if(v!=='manifest'&&CAP){CAP.stop();CAP=null}if(v!=='scan'&&SCN){SCN.stop();SCN=null}
  const _same=v===lastView,_sc=_same?[...document.querySelectorAll('#view .list,#view .page,#ovl .panel')].map(e=>e.scrollTop):null,_ovSame=ov===render._ov;render._ov=ov;
- $('#view').innerHTML=v==='nav'?viewNav():viewMap()+(v==='options'?viewOptions():v==='zone'?viewZone():v==='carte'?viewCarte():v==='history'?viewHist():v==='veh'?viewVeh():v==='load'?viewLoad():v==='manifest'?viewManifest():v==='scan'?viewScan():v==='depot'?viewDepot():v==='pointage'?viewPointage():v==='ia'?viewIA():v==='compte'?viewCompte():v==='vitesse'?viewVitesse():v==='avoid'?viewAvoid():v==='carnet'?viewCarnet():'');
+ $('#view').innerHTML=v==='nav'?viewNav():viewMap()+(v==='options'?viewOptions():v==='zone'?viewZone():v==='carte'?viewCarte():v==='history'?viewHist():v==='veh'?viewVeh():v==='load'?viewLoad():v==='manifest'?viewManifest():v==='scan'?viewScan():v==='depot'?viewDepot():v==='pointage'?viewPointage():v==='ia'?viewIA():v==='compte'?viewCompte():v==='vitesse'?viewVitesse():v==='avoid'?viewAvoid():v==='carnet'?viewCarnet():v==='assist'?viewAssist():v==='bilan'?viewBilan():'');
  if(v==='manifest')mfUpdate();
  $('#ovl').innerHTML=ov+(toast||'');save();
  {const vw=$('#view'),ol=$('#ovl');vw.classList.toggle('still',_same);ol.classList.toggle('still',_ovSame);
@@ -1465,7 +1489,10 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-act],[data
  else if(a==='first'){S.pin=id;LEGS={};optimize();ov='';toast=`<div class="toast"><div class="tr">${ic.swap} ${esc(s.name||s.addr)} est maintenant l'arrêt n°${num(id)}</div></div>`;clearTimeout(afterDone.t);afterDone.t=setTimeout(()=>{toast=null;$('#ovl').innerHTML=ov},3500);render()}
  else if(a==='rev'){S.rev=!S.rev;LEGS={};optimize();render()}
  else if(a==='reopt'){ov='';const b=tourMin(S.order);optimize();optToast(b);render()}
- else if(a==='start'){S.running=true;{const P=punch();if(!P.depart){P.depart=nowHM();S.start=P.depart}}optimize();const n=nextTodo();if(n)openStop(n.id)}
+ else if(a==='mic'){ecoute()}
+ else if(a==='aiclr'&&!t.dataset.sure){ov=`<div class="ov"><div class="panel"><div class="handle" style="margin-bottom:12px"></div><h3>Effacer l'apprentissage ?</h3><div class="mut">Les temps par client, par heure et ton rythme seront remis à zéro. Le carnet d'adresses est gardé.</div><button class="btn" style="background:var(--ko);color:#fff" data-act="aiclr" data-sure="1">Tout effacer</button><button class="btn sec" data-act="close">Annuler</button></div></div>`;render()}
+ else if(a==='aiclr'){S.lrn=null;S.cal2=null;ov='';render()}
+ else if(a==='start'){S.running=true;{const P=punch();if(!P.depart){P.depart=nowHM();S.start=P.depart}}optimize();schedule();if(S.end0==null){S.end0=S.end;S.run0=nowMin()}const n=nextTodo();if(n)openStop(n.id)}
  else if(a==='resume'){const n=nextTodo();if(n)openStop(n.id)}
  else if(a==='stop'){S.running=false;S.view='map';render()}
  else if(a==='gps'){startNav(s)}
@@ -1505,7 +1532,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-act],[data
  else if(a==='applyopt'){const st=$('#st').value,p=+$('#per').value;if(st)S.start=st;if(p>0)S.per=p;optimize();LEGS={};S.view='map';render()}
  else if(a==='offline'){if(OFF.state==='dl'||OFF.state==='ok')return;if(!window.caches){OFF.state='err';ov=menu();return render()}OFF.state='dl';OFF.p=0;ov=menu();render();
   M.downloadAll(p=>{OFF.p=p;const el=$('#offmi span');if(el)el.innerHTML=offLabel()}).then(()=>{OFF.state='ok'}).catch(()=>{OFF.state='err'}).finally(()=>{const el=$('#offmi span');if(el)el.innerHTML=offLabel()})}
- else if(a==='finish'){const st=S.stops;const l=st.reduce((x,s)=>x+(s.liv||0),0),r=st.reduce((x,s)=>x+(s.colis-(s.liv||0)),0);
+ else if(a==='finish'){const st=S.stops;if(st.some(x=>x.status!=='todo')&&(!S.bil||S.bil.day!==TODAY))S.bil=bilanData();const l=st.reduce((x,s)=>x+(s.liv||0),0),r=st.reduce((x,s)=>x+(s.colis-(s.liv||0)),0);
   const P=S.punch||{};if(!P.retour){P.retour=nowHM()}S.hist.push({d:new Date().toISOString().slice(0,10),s:st.filter(s=>s.status==='ok').length,l,r,km:Math.round(S.km),plate:S.plate||'',pt:{...P}});
   const K=keepSet();S=fresh();Object.assign(S,K);S.punch=null;S.day=TODAY;LEGS={};optimize();S.view='history';ov='';render()}
  else if(a==='reset'&&!t.dataset.sure&&S.stops.length){ov=`<div class="ov"><div class="panel"><div class="handle" style="margin-bottom:12px"></div><h3>Nouvelle tournée ?</h3><div class="mut">Les ${S.stops.length} arrêt${S.stops.length>1?'s':''} de la tournée actuelle seront effacés. Ton historique, ta zone et tes réglages sont gardés.</div><button class="btn" style="background:var(--ko);color:#fff" data-act="reset" data-sure="1">Effacer les ${S.stops.length} arrêts</button><button class="btn sec" data-act="close">Annuler</button></div></div>`;render()}
@@ -1611,17 +1638,151 @@ function viewAvoid(){const L=S.avoid||[];return `<div class="page avl"><div clas
  <div class="sample">Pour en ajouter une : pendant le GPS, quand tu es dans la rue, touche ⋯ puis « Éviter cette rue » (travaux, rue trop étroite, interdite aux camionnettes…).</div>
  <h3 style="margin-top:22px">Adresses mémorisées</h3><div class="box">${Object.values(S.mem||{}).length?Object.entries(S.mem).map(([k,m])=>`<div class="field"><span><b>${esc(m.addr||k)}</b><small class="mut">${m.u!=null?'Place de parking':''}${m.u!=null&&m.note?' · ':''}${esc(m.note||'')}</small></span><button class="chip" data-memdel="${esc(k)}" style="padding:9px 14px">Effacer</button></div>`).join(''):'<div class="field"><span class="mut">Aucune adresse mémorisée. Ouvre un arrêt pour ajouter une note ou ta place de parking.</span></div>'}</div></div>`}
 // alerte créneau : un arrêt va être raté alors qu'en y allant maintenant ça passe
-function liveWarn(){if(!S.running)return null;const d=new Date(),now=d.getHours()*60+d.getMinutes();const ord=S.order.map(byId).filter(Boolean);const done=ord.filter(x=>x.status!=='todo');
- const P0=done.length?done[done.length-1]:DEPOT;let p=P0,t=now,first=true,pd=S.pauseAt==null||now>=toMin((S.pause||{}).at||'00:00');S.wdis=S.wdis||{};
- for(const s of ord){if(s.status!=='todo')continue;if(!pd&&pauseOn()&&t>=toMin(S.pause.at)){t+=+S.pause.dur||30;pd=true}t+=tmin(p,s);
-  if(!first&&OW(s)&&!S.wdis[s.id]&&t>OW(s)[1]){const direct=now+tmin(P0,s);if(direct<=OW(s)[1]-2)return{s,t,direct,close:OW(s)[1]}}
-  first=false;t+=S.per;p=s}return null}
-const lwHtml=w=>w?`<div class="lwarn"><b><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><circle cx="12" cy="12" r="9.5"/><path d="M12 6.5V12l3.5 2"/></svg> ${esc(w.s.name&&w.s.name!==w.s.addr?w.s.name:w.s.addr)} créneau jusqu'à ${fmt(w.close)}</b><span>Arrivée prévue ${fmt(w.t)} · en y allant maintenant : ${fmt(w.direct)}</span><div><button class="go" data-lw="go" data-id="${w.s.id}">Y aller d'abord</button><button data-lw="no" data-id="${w.s.id}">Ignorer</button></div></div>`:'';
+/* ---------- Assistant IA : temps appris par client et par heure, alerte de retard, voix, bilan ---------- */
+const AI_IC={spark:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z"/><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z"/></svg>',
+ mic:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+ chart:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
+ clock:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><circle cx="12" cy="12" r="9.5"/><path d="M12 6.5V12l3.5 2"/></svg>',
+ car:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16v-5l2-5h10l2 5v5M3 16h18M7 19v-3M17 19v-3"/></svg>'};
+function aiSet(k){const A=S.ai||{};return A[k]!==false}
+function dowToday(){return new Date().getDay()}
+function lrnInit(){const L=S.lrn=S.lrn||{};L.cl=L.cl||{};L.dh=L.dh||{};return L}
+function clKey(s){if(!s||s.dep||!(s.id>0))return null;const n=s.name&&s.name!==s.addr?bkey(s.name):'';return (n||'@'+String(s.addr||'').toLowerCase().replace(/\s+/g,' ').trim())+'|'+(s.cp||'')}
+function clOf(s){const k=clKey(s),L=S.lrn&&S.lrn.cl;return k&&L?L[k]||null:null}
+function perStop(s){const PER=perEff();if(!aiSet('cl'))return PER;const e=clOf(s);return e&&e.n>=2?Math.max(.5,Math.min(30,e.m)):PER}
+function hourK(t){if(t==null||!aiSet('dh')||!S.lrn||!S.lrn.dh)return 1;const H=Math.floor(t/60)%24,D=S.lrn.dh,b=D[dowToday()+'-'+H];if(b&&b.n>=3)return Math.max(.8,Math.min(1.5,b.r));const h=D['h'+H];return h&&h.n>=5?Math.max(.85,Math.min(1.35,h.r)):1}
+function lrnCl(s,st){const k=clKey(s);if(!k||st==null||!isFinite(st))return;const L=lrnInit(),e=L.cl[k]=L.cl[k]||{m:st,n:0,h:[]};e.m=e.n?e.m*.7+st*.3:st;e.n++;e.h=(e.h||[]).concat(Math.round(st*10)/10).slice(-8);e.t=Date.now();e.nm=s.name&&s.name!==s.addr?s.name:s.addr;
+ const ks=Object.keys(L.cl);if(ks.length>800)ks.sort((a,b)=>(L.cl[a].t||0)-(L.cl[b].t||0)).slice(0,ks.length-800).forEach(x=>delete L.cl[x])}
+function lrnDH(t0,r){if(t0==null||!isFinite(r)||r<=0)return;const L=lrnInit(),H=Math.floor(t0/60)%24,up=k=>{const b=L.dh[k]=L.dh[k]||{r:1,n:0};b.r=b.n?b.r*.8+r*.2:r;b.n++};up(dowToday()+'-'+H);up('h'+H)}
+function aiCount(){const n=S.lrn&&S.lrn.cl?Object.values(S.lrn.cl).filter(e=>e.n>=2).length:0;return n?n+' client'+(n>1?'s':''):''}
+const nmOf=s=>s.name&&s.name!==s.addr?s.name:s.addr;
+function clTag(s){if(s.status!=='todo'||!aiSet('cl'))return '';const e=clOf(s);return e&&e.n>=2?`<span class="tag ai">${AI_IC.spark} ${Math.max(1,Math.round(e.m))} min</span>`:''}
+function hkHtml(){const h=S.hkN;if(!h||!S.stops.length||!S.stops.some(x=>x.status==='todo'))return '';const pct=Math.round(Math.abs(h.k-1)*100),J=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'][dowToday()];
+ return `<div class="ainote">${AI_IC.spark}<span>Le ${J} vers ${h.h} h, tes trajets sont en moyenne ${pct} % plus ${h.k>1?'lents':'rapides'} : c'est compté dans les heures.</span></div>`}
+function aiStopRow(s){const e=clOf(s);if(!e||!e.n||!aiSet('cl'))return '';const h=e.h||[],mx=Math.max(1,...h);
+ return `<div><span>Sur place</span><b>${dur(Math.max(1,e.m))} chez ce client<small>${e.n} visite${e.n>1?'s':''} · ta moyenne ${dur(Math.max(1,perEff()))}${e.n<2?' · compté dès la 2e visite':''}</small>${h.length>1?`<span class="aibars">${h.map((x,i)=>`<i style="height:${Math.max(12,Math.round(x/mx*100))}%"${i===h.length-1?' class="h"':''}></i>`).join('')}</span>`:''}</b></div>`}
+
+/* alerte de retard : un client avec créneau serait servi trop tard → on cherche un meilleur ordre */
+function liveWarn(){if(!S.running||!aiSet('late'))return null;S.wdis=S.wdis||{};
+ const ord=S.order.map(byId).filter(Boolean),todo=ord.filter(x=>x.status==='todo');
+ const s=todo.find(x=>OW(x)&&!S.wdis[x.id]&&S.eta[x.id]>OW(x)[1]+1);if(!s)return null;
+ const key=S.order.join(',')+'|'+Math.floor(nowMin()/2)+'|'+s.id+'|'+todo.length;if(liveWarn.k===key)return liveWarn.v;
+ const done=ord.filter(x=>x.status!=='todo'),start=HERE&&Date.now()-HERE.t<3e5?{id:-7,lat:HERE.lat,lon:HERE.lon}:done.length?done[done.length-1]:DEPOT;
+ const sim=q=>{let t=nowMin(),p=start,late=0;const at={};for(const x of q){t+=legT(p,x,t);const w=OW(x);if(w&&t<w[0])t=w[0];at[x.id]=t;if(w&&t>w[1])late+=t-w[1];t+=perStop(x);p=x}return{late,at}};
+ const cur=sim(todo),alt=fixWindows(todo,start),a=sim(alt);const v={s,t:S.eta[s.id],close:OW(s)[1]};
+ if(a.late<cur.late-2&&alt.some((x,i)=>x!==todo[i])){v.alt=alt.map(x=>x.id);v.tAlt=a.at[s.id];const i=alt.indexOf(s);if(i<todo.indexOf(s)&&alt[i+1])v.before=alt[i+1].id}
+ liveWarn.k=key;liveWarn.v=v;return v}
+const lwHtml=w=>{if(!w)return '';const late=Math.max(1,Math.round(w.t-w.close));
+ return `<div class="lwarn"><b>${AI_IC.clock} ${late} min de retard prévu</b><span>Au ${num(w.s.id)} (${esc(nmOf(w.s))}), arrivée vers ${fmt(w.t)}, créneau jusqu'à ${fmt(w.close)}.${w.alt?(w.before?` Si tu fais le ${num(w.s.id)} avant le ${num(w.before)}, tu y es à ${fmt(w.tAlt)}.`:` Avec un autre ordre, tu y es à ${fmt(w.tAlt)}.`):' Aucun autre ordre ne permet d\'arriver à temps.'}</span><div>${w.alt?`<button class="go" data-lw="alt" data-id="${w.s.id}">Changer l'ordre</button>`:''}<button data-lw="no" data-id="${w.s.id}">Ignorer</button></div></div>`};
+function lwApply(){const w=liveWarn.v;if(!w||!w.alt)return;const done=S.order.filter(id=>{const x=byId(id);return x&&x.status!=='todo'});
+ S.order=done.concat(w.alt,S.order.filter(id=>!done.includes(id)&&!w.alt.includes(id)));S.pin=null;LEGS={};liveWarn.k=null;plan();schedule();save();NAV.lwT=0;
+ const n=nextTodo();say('Ordre changé');if(S.view==='nav'&&n)startNav(n);else render()}
+
+/* assistant vocal : reconnaissance de l'iPhone, commandes courantes hors ligne, questions libres avec Gemini */
+const VX={on:false,msgs:[],part:''};
+function voixNat(){const C=window.Capacitor;return C&&C.isNativePlatform&&C.isNativePlatform()&&C.Plugins&&C.Plugins.Voix}
+function vxInner(){return VX.msgs.map(m=>`<div class="bu ${m.who}">${esc(m.t)}</div>`).join('')+(VX.on?`<div class="lis"><span class="wave"><i></i><i></i><i></i><i></i></span>${VX.part?esc(VX.part):'J\'écoute…'}</div>`:'')}
+function vxDom(){const e=document.getElementById('vxc');if(e)e.innerHTML=vxInner();document.querySelectorAll('.micb').forEach(b=>b.classList.toggle('on',VX.on))}
+function sayAI(t){const m=S.mute;S.mute=false;say(t);S.mute=m}
+function vxPush(who,t){VX.msgs.push({who,t});VX.msgs=VX.msgs.slice(-4);clearTimeout(VX.tm);VX.tm=setTimeout(()=>{VX.msgs=[];vxDom()},15000);vxDom();if(who==='ia')sayAI(t)}
+async function ecoute(){const V=voixNat();
+ if(VX.on){try{if(V)V.arreter();else if(VX.rec)VX.rec.stop()}catch(e){}return}
+ try{speechSynthesis&&speechSynthesis.cancel()}catch(e){}
+ VX.on=true;VX.part='';vxDom();let txt='';
+ try{
+  if(V){let h=null;try{h=await V.addListener('partiel',d=>{VX.part=d.texte||'';vxDom()})}catch(e){}try{const r=await V.ecouter({max:8});txt=r.texte||''}finally{try{h&&h.remove&&h.remove()}catch(e){}}}
+  else{const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)throw new Error('La reconnaissance vocale n\'est pas disponible ici.');
+   txt=await new Promise((ok,ko)=>{const r=VX.rec=new R();r.lang='fr-FR';r.interimResults=true;let last='';r.onresult=e=>{last=[...e.results].map(x=>x[0].transcript).join(' ');VX.part=last;vxDom()};r.onerror=e=>ko(new Error(e.error==='not-allowed'?'Le micro est refusé.':'Je n\'ai rien entendu.'));r.onend=()=>ok(last);r.start()})}
+ }catch(e){VX.on=false;vxPush('ia',/refus/.test(e.message||'')?'Le micro ou la reconnaissance vocale est refusé. Autorise-les dans Réglages, Casario.':(e.message||'Micro indisponible.'));return}
+ VX.on=false;VX.part='';txt=(txt||'').trim();if(!txt){vxPush('ia','Je n\'ai rien entendu.');return}
+ vxPush('me',txt);let rep;try{rep=await vxAnswer(txt)}catch(e){rep='Je n\'ai pas pu répondre : '+e.message}vxPush('ia',rep)}
+const vnz=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[’]/g,"'").replace(/[^a-z0-9' ]/g,' ').replace(/\s+/g,' ').trim();
+function vxFind(q,list){q=vnz(q).replace(/^(le|la|les|l'|chez|madame|monsieur|mme|mr|m|arret|numero|stop)\s+/g,'').trim();
+ const nm=q.match(/^(?:arret |numero |le )?(\d{1,3})$/);if(nm){const s=byId(S.order[+nm[1]-1]);return s&&list.includes(s)?s:null}
+ const qw=q.split(' ').filter(w=>w.length>=3);if(!qw.length)return null;let best=null,bs=0;
+ for(const s of list){const w=vnz((s.name||'')+' '+s.addr+' '+(s.v||'')).split(' ');let sc=0;for(const x of qw)if(w.some(y=>y===x||(x.length>=5&&vlev(x,y)<=1)))sc++;if(sc>bs){bs=sc;best=s}}
+ return bs?best:null}
+function vlev(a,b){if(Math.abs(a.length-b.length)>2)return 9;const d=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]===b[j-1]?0:1));p=t}}return d[b.length]}
+async function vxAnswer(q){const n=vnz(q),todo=S.order.map(byId).filter(s=>s&&s.status==='todo'),nx=todo[0];schedule();
+ const fin=()=>S.retDep!==false?`au dépôt vers ${fmt(S.end)}`:`fini vers ${fmt(S.end)}`;
+ let m=n.match(/^(?:mets|met|mettre|fais|fait|faire|place|passe|je veux faire|on fait|je fais)?\s*(.+?)\s+(?:en premier|en 1er|en 1|d'abord|en prochain|maintenant|tout de suite)$/)||n.match(/^(?:commence par|commencer par|va chez|aller chez|on va chez|je vais chez|emmene moi chez)\s+(.+)$/);
+ if(m){const s=vxFind(m[1],todo);if(!s)return `Je n'ai pas trouvé « ${m[1]} » dans les arrêts restants.`;S.pin=s.id;optimize();LEGS={};schedule();save();if(S.view==='nav')startNav(s);else render();return `C'est fait : ${nmOf(s)} est ton prochain arrêt, vers ${fmt(S.eta[s.id])}.`}
+ if(/(quelle heure|a quelle heure|quand).*(fini|finis|termine|depot|rentre)|je (finis|termine|rentre) a quelle/.test(n))return todo.length?`Tu seras ${fin()}.`:'Il ne reste plus d\'arrêt.';
+ if(/(combien|nombre).*(colis)|colis.*(reste|restant)/.test(n)){const c=todo.reduce((x,s)=>x+(s.colis||1),0);return `Il te reste ${c} colis.`}
+ if(/(reste|restant|combien)/.test(n))return todo.length?`Encore ${todo.length} arrêt${todo.length>1?'s':''}. Tu seras ${fin()}.`:'Plus aucun arrêt'+(S.retDep!==false?', direction le dépôt.':'.');
+ if(/(retard|a l'heure|dans les temps|en avance)/.test(n)){const w=liveWarn();if(w)return `Retard prévu chez ${nmOf(w.s)} : arrivée vers ${fmt(w.t)}, créneau jusqu'à ${fmt(w.close)}.${w.alt?' Un autre ordre est proposé à l\'écran.':''}`;return `Tout est dans les temps. Tu seras ${fin()}.`}
+ if(/(prochain|suivant|ou je vais|c'est ou|c'est quoi apres)/.test(n))return nx?`Prochain arrêt : ${nmOf(nx)}, ${nx.addr}, vers ${fmt(S.eta[nx.id])}.`:'Plus aucun arrêt.';
+ if(nx&&/^(je suis )?(arrive|la|sur place|devant)$/.test(n)){nx.arr=nowMin();save();render();return `Arrivée notée à ${fmt(nx.arr)}.`}
+ if(nx&&/^(c'est )?(livre|reussi|c'est bon|depose|j'ai livre)$/.test(n)){const nm=nmOf(nx);nx.status='ok';nx.liv=nx.colis||1;afterDone(nx);if(S.view!=='nav')render();return `${nm} livré.`}
+ if(nx&&/(absent|personne|echec)/.test(n)){const nm=nmOf(nx);nx.status='ko';nx.why='Client absent';nx.liv=0;afterDone(nx);if(S.view!=='nav')render();return `Échec noté pour ${nm} : client absent.`}
+ if(S.aiKey&&aiSet('online'))return await vxOnline(q);
+ return 'Je n\'ai pas compris. Dis par exemple : « il me reste combien », « mets Dupont en premier » ou « c\'est quoi le prochain ». Pour les autres questions, active l\'IA en ligne dans Assistant IA.'}
+async function aiText(sys,user,json){const model=await gemModel(S.aiKey);const url=S.aiKind==='vx'?vxUrl(model):`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+ const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),15000);
+ try{const r=await fetch(url,{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json','x-goog-api-key':S.aiKey},body:JSON.stringify({systemInstruction:{parts:[{text:sys}]},contents:[{role:'user',parts:[{text:user}]}],generationConfig:Object.assign({temperature:.3,maxOutputTokens:400},json?{responseMimeType:'application/json'}:{})})});
+  const d=await r.json();if(!r.ok){if(r.status===404){S.aiModel='';S.aiKind='';save()}throw new Error((d.error&&d.error.message)||('erreur '+r.status))}
+  return ((d.candidates||[])[0]?.content?.parts||[]).map(p=>p.text||'').join('').trim()}finally{clearTimeout(tm)}}
+function tourCtx(){const L=S.order.map(byId).filter(Boolean).map(s=>`${num(s.id)}. ${s.addr}, ${s.cp} ${s.v}${s.status==='ok'?' (livré '+fmt(S.eta[s.id])+')':s.status==='ko'?' (échec)':' (prévu '+fmt(S.eta[s.id])+(OW(s)?', créneau '+fmt(OW(s)[0])+'-'+fmt(OW(s)[1]):'')+')'} · ${s.colis||1} colis`);
+ return `Heure actuelle : ${fmt(nowMin())}. Départ ${S.start}. Fin prévue ${fmt(S.end)}${S.retDep!==false?' (retour au dépôt '+DEPOT.addr+')':''}. Distance ${Math.round(S.km)} km.\nArrêts :\n${L.join('\n')}`}
+async function vxOnline(q){const sys=`Tu es l'assistant vocal de Casario, l'app de tournée d'un livreur en Belgique. Réponds en français, en une ou deux phrases courtes, faciles à écouter en conduisant. Tu connais la tournée ci-dessous (les noms des clients ne te sont pas envoyés). Si le livreur demande de faire un arrêt en premier, mets son numéro dans "premier". Réponds uniquement en JSON : {"reponse":"...","premier":null}.`;
+ const txt=await aiText(sys,tourCtx()+'\n\nQuestion du livreur : '+q,true);const m=txt.match(/\{[\s\S]*\}/);let o;try{o=JSON.parse(m?m[0]:txt)}catch(e){return txt.slice(0,300)}
+ if(o.premier){const s=byId(S.order[+o.premier-1]);if(s&&s.status==='todo'){S.pin=s.id;optimize();LEGS={};schedule();save();if(S.view==='nav')startNav(s);else render()}}
+ return String(o.reponse||'Je n\'ai pas de réponse.').slice(0,400)}
+
+/* bilan de fin de journée */
+function bilanData(){const ord=S.order.map(byId).filter(Boolean),done=ord.filter(s=>s.status!=='todo'&&s.at!=null).sort((a,b)=>a.at-b.at);
+ const P=S.punch||{},t0=S.run0!=null?S.run0:P.depart?toMin(P.depart):toMin(S.start),end=P.retour?toMin(P.retour):nowMin();
+ const sts=done.filter(s=>s.arr!=null&&s.at>=s.arr&&s.at-s.arr<45).map(s=>s.at-s.arr);const avg=sts.length?sts.reduce((a,b)=>a+b,0)/sts.length:perEff();
+ const ins=[];const by={};let worst=null;
+ for(let i=1;i<done.length;i++){const a=done[i-1],b=done[i],act=b.at-a.at,plan=legT(a,b,a.at)+perStop(b),over=act-plan;if(act>90)continue;
+  const k=(b.v||'')+'|'+Math.floor(b.at/60);if(over>0){by[k]=(by[k]||0)+over;if(!worst||over>worst.o)worst={o:over,s:b,st:b.arr!=null?b.at-b.arr:null}}}
+ const bk=Object.entries(by).sort((a,b)=>b[1]-a[1])[0];
+ if(bk&&bk[1]>=8){const[v,h]=bk[0].split('|'),ws=worst&&worst.s;ins.push({k:'lost',b:`${Math.round(bk[1])} min perdues${v?' à '+v:''}`,t:`Entre ${h} h et ${+h+1} h${ws&&(ws.v||'')===v&&Math.floor(ws.at/60)==h?`, surtout chez ${nmOf(ws)}${worst.st!=null?` (${Math.round(worst.st)} min sur place)`:''}`:''}.`})}
+ let gain=null;for(let i=1;i<done.length;i++){const a=done[i-1],b=done[i];if(b.t0==null||b.arr==null||b.arr<=b.t0)continue;const g=legT(a,b,b.t0)-(b.arr-b.t0);if(g>=3&&(!gain||g>gain.g))gain={g,a,b}}
+ if(gain)ins.push({k:'gain',b:`Route plus rapide que prévu`,t:`${Math.round(gain.g)} min gagnées entre ${nmOf(gain.a)} et ${nmOf(gain.b)}.`});
+ const slow=ord.map(s=>({s,e:clOf(s)})).filter(x=>x.e&&x.e.n>=2&&x.e.m>=avg+3).sort((a,b)=>b.e.m-a.e.m)[0];
+ const tip=slow?`Chez ${nmOf(slow.s)}, tu passes en moyenne ${Math.round(slow.e.m)} min : c'est maintenant compté dans les heures prévues.`:'';
+ return{day:TODAY,end,end0:S.end0??null,ok:ord.filter(s=>s.status==='ok').length,ko:ord.filter(s=>s.status==='ko').length,n:ord.length,km:Math.round(S.km),avg,durT:Math.max(0,end-t0),ins,tip,ai:''}}
+async function bilanConseil(){const B=S.bil;if(!B||!S.aiKey||!aiSet('online'))return;
+ try{const sys=`Tu aides un livreur belge à mieux organiser sa tournée. À partir du bilan ci-dessous, donne UN conseil concret pour demain, en une phrase de moins de 30 mots, en français, sans formule de politesse. Réponds uniquement en JSON : {"conseil":"..."}`;
+  const txt=await aiText(sys,`${B.ok} livrés sur ${B.n}, ${B.ko} échecs, ${B.km} km, ${dur(B.durT)} de tournée, ${Math.round(B.avg*10)/10} min en moyenne sur place. Retour ${fmt(B.end)}${B.end0!=null?', prévu '+fmt(B.end0):''}. ${B.ins.map(i=>i.b+' : '+i.t).join(' ')} ${B.tip}\n${tourCtx()}`,true);
+  const m=txt.match(/\{[\s\S]*\}/);const o=JSON.parse(m?m[0]:txt);if(o.conseil&&S.bil===B){B.ai=String(o.conseil).slice(0,240);save();if(S.view==='bilan')render()}}catch(e){}}
+function viewBilan(){const B=S.bil&&S.bil.day===TODAY?S.bil:S.stops.some(s=>s.status!=='todo')?bilanData():S.bil;
+ const back=`<div class="ph"><button class="fab" style="margin:0;background:var(--card2)" data-go="map" aria-label="Retour">${ic.back}</button><h2>Bilan du jour</h2></div>`;
+ if(!B)return `<div class="page">${back}<div class="mut">Le bilan apparaît dès que tu as livré tes premiers arrêts.</div></div>`;
+ const ec=B.end0!=null?Math.round(B.end-B.end0):null;
+ return `<div class="page">${back}${B.day!==TODAY?`<div class="mut" style="margin-bottom:8px">Dernière tournée enregistrée</div>`:''}
+ <div class="bsum"><small>Retour au dépôt</small><b>${fmt(B.end)}</b><small>${ec!=null?`Prévu ${fmt(B.end0)} · ${Math.abs(ec)<2?'pile à l\'heure':ec>0?'écart de '+ec+' min':Math.abs(ec)+' min d\'avance'}`:'Heure prévue non disponible'}</small></div>
+ <div class="bkp"><div><b>${B.ok} / ${B.n}</b><span>arrêts livrés${B.ko?' · '+B.ko+' échec'+(B.ko>1?'s':''):''}</span></div><div><b>${B.km} km</b><span>parcourus</span></div><div><b>${(()=>{const m=Math.floor(B.avg),sec=Math.round((B.avg-m)*60);return m+' min'+(sec>=5?' '+String(sec).padStart(2,'0'):'')})()}</b><span>moyenne sur place</span></div><div><b>${dur(B.durT)}</b><span>de tournée</span></div></div>
+ ${B.ins.map(i=>`<div class="bins"><span class="dot ${i.k}">${i.k==='lost'?AI_IC.clock:AI_IC.car}</span><div><b>${esc(i.b)}</b><span>${esc(i.t)}</span></div></div>`).join('')}
+ ${B.ai||B.tip?`<div class="bins"><span class="dot tip">${AI_IC.spark.replace(/14/g,'17')}</span><div><b>Conseil pour demain</b><span>${esc(B.ai||B.tip)}</span></div></div>`:''}
+ ${!B.ins.length&&!B.tip&&!B.ai?`<div class="mut" style="margin-top:6px">Rien d'anormal aujourd'hui. Les conseils apparaissent quand l'app a appris tes habitudes (« Début du trajet », « Arrivé », « Réussi »).</div>`:''}
+ </div>`}
+
+/* réglages de l'assistant */
+function viewAssist(){const L=S.lrn||{},cl=Object.values(L.cl||{}).filter(e=>e.n>=2).sort((a,b)=>b.m-a.m),dhn=Object.keys(L.dh||{}).filter(k=>!k.startsWith('h')&&L.dh[k].n>=3).length;
+ const row=(k,t,sub)=>`<div class="field"><span>${t}<small class="mut" style="display:block;font-size:12px">${sub}</small></span><div class="seg2"><button class="${aiSet(k)?'on':''}" data-aiset="${k}" data-v="1">Oui</button><button class="${!aiSet(k)?'on':''}" data-aiset="${k}" data-v="0">Non</button></div></div>`;
+ return `<div class="page"><div class="ph"><button class="fab" style="margin:0;background:var(--card2)" data-go="map" aria-label="Retour">${ic.back}</button><h2>Assistant IA</h2></div>
+ <div class="mut">L'app apprend uniquement de tes vraies tournées : tes appuis sur « Début du trajet », « Arrivé » et « Réussi ». Tout reste dans ce téléphone.</div>
+ <h3 style="margin-top:18px">Dans le téléphone</h3><div class="box">
+ ${row('cl','Temps par client',cl.length?`${cl.length} client${cl.length>1?'s':''} appris`:'Appris dès la 2e visite')}
+ ${row('dh','Heure et jour',dhn?`${dhn} créneau${dhn>1?'x':''} horaire${dhn>1?'s':''} appris`:'Appris en quelques semaines')}
+ ${row('late','Alerte de retard','Clients avec un créneau')}
+ ${row('voice','Commandes vocales','Bouton micro, réponse lue à voix haute')}
+ ${row('bilan','Bilan de fin de journée','Au retour au dépôt')}</div>
+ <h3 style="margin-top:22px">IA en ligne (optionnelle)</h3><div class="box">
+ ${S.aiKey?row('online','Questions libres et conseils','Gemini, avec ta clé Google'):`<button class="field" style="width:100%;text-align:left" data-go="ia"><span>Questions libres et conseils<small class="mut" style="display:block;font-size:12px">Ajoute une clé Google Gemini (gratuite)</small></span><b>Ajouter ›</b></button>`}</div>
+ <div class="sample">Sans clé, tout le reste fonctionne. Avec la clé, seules les adresses et les heures de la tournée sont envoyées, jamais les noms des clients.</div>
+ ${cl.length?`<h3 style="margin-top:22px">Temps appris par client</h3><div class="box">${cl.slice(0,8).map(e=>`<div class="field"><span>${esc(e.nm||'Client')}<small class="mut" style="display:block;font-size:12px">${e.n} visites</small></span><b>${Math.max(1,Math.round(e.m))} min</b></div>`).join('')}</div>`:''}
+ <button class="btn sec" style="color:#ffb547;margin-top:18px" data-act="aiclr">Effacer ce que l'app a appris</button>
+ <div class="sample">Commandes vocales : « il me reste combien », « mets Dupont en premier », « c'est quoi le prochain », « je suis arrivé », « c'est livré », « client absent », « est-ce que je suis en retard ».</div></div>`}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-aiset]');if(!t)return;S.ai=S.ai||{};S.ai[t.dataset.aiset]=t.dataset.v==='1';MX=MX;liveWarn.k=null;save();render()});
+
 function navWarn(){const now=performance.now();if(NAV.lwT&&now-NAV.lwT<20000)return;NAV.lwT=now;const w=liveWarn();const hw=lwHtml(w);
- if(w&&NAV.lwS!==w.s.id){NAV.lwS=w.s.id;beep(2,740);say(`Attention, le créneau de ${w.s.name||'un client'} se termine à ${fmt(w.close).replace(':',' heures ')}`)}
+ if(w&&NAV.lwS!==w.s.id){NAV.lwS=w.s.id;beep(2,740);say(`Attention, retard prévu chez ${w.s.name||'un client'}.${w.alt?' Un autre ordre est proposé.':''}`)}
  for(const id of ['nvW','dvW']){const e=document.getElementById(id);if(e)e.innerHTML=hw}}
 document.addEventListener('click',e=>{const t=e.target.closest('[data-lw],[data-mem],[data-wk],[data-av],[data-memdel],[data-n7]');if(!t)return;const d=t.dataset;
- if(d.lw){const s=byId(+d.id);if(!s)return;if(d.lw==='no'){(S.wdis=S.wdis||{})[s.id]=1;save();NAV.lwT=0;if(S.view==='nav')navWarn();else render();return}
+ if(d.lw){const s=byId(+d.id);if(!s)return;if(d.lw==='alt'){lwApply();return}if(d.lw==='no'){(S.wdis=S.wdis||{})[s.id]=1;save();NAV.lwT=0;if(S.view==='nav')navWarn();else render();return}
   const o=S.order.filter(id=>id!==s.id),i=o.findIndex(id=>{const x=byId(id);return x&&x.status==='todo'});o.splice(i<0?o.length:i,0,s.id);S.order=o;plan();schedule();save();NAV.lwT=0;
   if(S.view==='nav'){startNav(s)}else render();return}
  if(d.mem){const s=byId(+d.id);if(!s)return;if(d.mem==='clr'){setMem(s,{u:null,v:null});memSaved();ov=stopPanel(s);render()}else memHere(s,()=>{ov=stopPanel(s);render()});return}
@@ -1834,7 +1995,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-vr]');if(!
  save();render()});
 
 document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t)return;const a=t.dataset.act;
- if(a==='depok'){const P=punch();P.retour=nowHM();stopNav();NAV.target=null;S.view='map';save();say('Bienvenue au dépôt');render()}
+ if(a==='depok'){const P=punch();P.retour=nowHM();stopNav();NAV.target=null;S.view='map';if(aiSet('bilan')&&S.stops.length&&!S.stops.some(x=>x.status==='todo')){S.bil=bilanData();S.view='bilan';bilanConseil()}save();say('Bienvenue au dépôt');render()}
  else if(a==='drive'){S.drive=!S.drive;save();render();if(S.view==='nav')navDom()}
  else if(a==='radar'){const p=NAV.lastPos||NAV.pos;if(!p)return;(S.radars||(S.radars=[])).push({u:p.u,v:p.v,h:Math.round(NAV.hs||0),t:Date.now()});save();beep(1,660);say('Radar enregistré');t.style.background='#d62828';setTimeout(()=>{t.style.background=''},900)}
  else if(a==='godep'){if(!S.stops.length)return;startNav(depStop())}});

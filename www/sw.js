@@ -1,5 +1,5 @@
 /* Casario — service worker : l'app et la carte fonctionnent sans réseau */
-const SHELL = 'tournio-app-v57', DATA = 'casario-carte-v2'; // v2 : carte de toute la Belgique, découpée par province
+const SHELL = 'tournio-app-v58', DATA = 'casario-carte-v2'; // v2 : carte de toute la Belgique, découpée par province
 const FILES = ['./', 'index.html', 'moteur.js', 'manifeste.js', 'ocr/tesseract.min.js', 'ocr/worker.min.js', 'ocr/tesseract-core-simd-lstm.wasm.js', 'ocr/tesseract-core-lstm.wasm.js', 'ocr/zxing.min.js', 'manifest.webmanifest', 'data/radars.json', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
   'fonts/manrope-latin-500-normal.woff2', 'fonts/manrope-latin-600-normal.woff2', 'fonts/manrope-latin-700-normal.woff2', 'fonts/manrope-latin-800-normal.woff2'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });

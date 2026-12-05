@@ -28,6 +28,10 @@
 	<string>Main</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Casario utilise ta position pour le GPS de la tournée.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Casario utilise le micro pour l'assistant vocal pendant la tournée.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Casario comprend tes commandes vocales (« il me reste combien ? »), dans le téléphone quand c'est possible.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Casario utilise l'appareil photo pour lire le manifeste et scanner les colis.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
