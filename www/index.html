@@ -931,13 +931,14 @@ function optToast(before){const a=tourMin(S.order),dt=before.t-a.t,dk=before.km-
  toast=`<div class="toast"><div class="tr">${ic.swap} ${dt>=1?`Ordre optimisé : ${Math.round(dt)} min${dk>=.5?' et '+dk.toFixed(dk>=10?0:1).replace('.',',')+' km':''} de moins`:'Ordre vérifié : c’était déjà le plus rapide'}</div></div>`;
  clearTimeout(optToast.t);optToast.t=setTimeout(()=>{toast=null;$('#ovl').innerHTML=ov},3500)}
 const pauseOn=()=>S.pause&&S.pause.on&&S.pause.at;
-function schedule(){let t=toMin(S.start),p=DEPOT,km=0,pd=0,first=true;S.eta={};S.warn={};S.pauseAt=null;const K=calK(),now=nowMin(),live=S.day===TODAY&&S.order.some(x=>{const y=byId(x);return y&&y.status!=='todo'});
+function schedule(){let t=toMin(S.start),p=DEPOT,km=0,pd=0,first=true,w=0;S.eta={};S.warn={};S.pauseAt=null;const K=calK(),now=nowMin(),live=S.day===TODAY&&(S.running||now>toMin(S.start)||S.order.some(x=>{const y=byId(x);return y&&y.status!=='todo'}));
  for(const id of S.order){const s=byId(id);if(!s)continue;
+  w+=(near(p,s)?tmin(p,s):tmin(p,s)*K)+S.per;
   if(s.status!=='todo'&&live){if(!near(p,s))km+=tkm(p,s);if(s.at!=null){S.eta[id]=s.at;t=s.at}else{t+=tmin(p,s)*K;S.eta[id]=Math.min(t,now);t=S.eta[id]+S.per}p=s;continue}
   if(first&&live){t=now;if(HERE&&Date.now()-HERE.t<3e5)p={id:-7,lat:HERE.lat,lon:HERE.lon}}first=false;
   if(!pd&&pauseOn()&&t>=toMin(S.pause.at)){S.pauseAt=t;t+=+S.pause.dur||30;pd=1}if(!near(p,s))km+=tkm(p,s);t+=near(p,s)?tmin(p,s):tmin(p,s)*K;
   S.eta[id]=t;if(OW(s)&&(t<OW(s)[0]||t>OW(s)[1]))S.warn[id]=1;t+=S.per;p=s}
- if(S.retDep!==false){km+=tkm(p,DEPOT);t+=tmin(p,DEPOT)*K}if(!pd&&pauseOn()&&t>=toMin(S.pause.at)&&S.order.length){S.pauseAt=t;t+=+S.pause.dur||30}S.km=km;S.dur=t-toMin(S.start);S.end=t}
+ if(S.retDep!==false){km+=tkm(p,DEPOT);t+=tmin(p,DEPOT)*K}if(!pd&&pauseOn()&&t>=toMin(S.pause.at)&&S.order.length){S.pauseAt=t;t+=+S.pause.dur||30}S.km=km;S.dur=w+(S.retDep!==false&&p!==DEPOT?tmin(p,DEPOT)*K:0)+(pd||(pauseOn()&&S.pauseAt!=null)?(+S.pause.dur||30):0);S.end=t}
 const num=id=>S.order.indexOf(id)+1;
 const nextTodo=()=>S.order.map(byId).find(s=>s&&s.status==='todo');
 if(!S.order.length)optimize();
