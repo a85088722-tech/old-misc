@@ -870,11 +870,17 @@ function applyVeh(){routeur.setVehicle(vehParams());MX=null;LEGS={};optimize()}
 function ensureMatrix(){if(!GRAPH)return;const ids=[0,...S.stops.map(s=>s.id)],sig=ids.join(',');if(MX&&MX.sig===sig)return;
  const m=routeur.matrix(ids.map(id=>P(byId(id))));MX={sig,ix:Object.fromEntries(ids.map((id,i)=>[id,i])),T:m.T,L:m.L}}
 let HERE=null;const nowMin=()=>{const d=new Date();return d.getHours()*60+d.getMinutes()+d.getSeconds()/60};
-const calK=()=>S.cal&&S.cal.n>=3?Math.max(.8,Math.min(1.7,S.cal.k)):1;
+const calK=()=>S.cal2&&S.cal2.n>=3?Math.max(.8,Math.min(1.5,S.cal2.k)):1;
+const perEff=()=>S.cal2&&S.cal2.ns>=3?S.cal2.st:S.per;
 /* apprend ton vrai rythme : temps réel entre deux arrêts comparé au temps prévu (hors pauses) */
-function learn(s){s.at=nowMin();const prev=S.order.map(byId).filter(x=>x&&x!==s&&x.status!=='todo'&&x.at!=null).sort((a,b)=>b.at-a.at)[0];if(!prev||near(prev,s))return;
- const drive=tmin(prev,s);let k;if(s.t0!=null&&s.arr!=null&&s.arr>s.t0&&s.arr-s.t0<90&&drive>=2)k=(s.arr-s.t0)/drive;else{const gap=s.at-prev.at;if(gap<=0||gap>90||drive<2)return;k=(gap-S.per)/drive}k=Math.max(.5,Math.min(2.5,k));
- S.cal=S.cal||{k:1,n:0};S.cal.k=S.cal.n?S.cal.k*.85+k*.15:k;S.cal.n++}
+function learn(s){s.at=nowMin();const C=S.cal2=S.cal2||{k:1,n:0,st:S.per,ns:0},ema=(o,x,n)=>n?o*.8+x*.2:x;
+ // vitesse réelle : seulement quand « Début du trajet » et « Arrivé » sont marqués
+ const prev=S.order.map(byId).filter(x=>x&&x!==s&&x.status!=='todo'&&x.at!=null).sort((a,b)=>b.at-a.at)[0];
+ const drive=prev&&!near(prev,s)?tmin(prev,s):0;
+ if(s.t0!=null&&s.arr!=null&&s.arr>s.t0&&s.arr-s.t0<90&&drive>=2){C.k=ema(C.k,Math.max(.6,Math.min(1.8,(s.arr-s.t0)/drive)),C.n);C.n++}
+ // temps passé à chaque arrêt : « Arrivé » → « Réussi », sinon écart entre deux livraisons moins la route
+ let st=null;if(s.arr!=null&&s.at>=s.arr&&s.at-s.arr<45)st=s.at-s.arr;else if(prev){const gap=s.at-prev.at;if(gap>0&&gap<60)st=gap-drive*calK()}
+ if(st!=null){C.st=ema(C.st,Math.max(.5,Math.min(25,st)),C.ns);C.ns++}}
 const NEAR=.1;const near=(a,b)=>a&&b&&a.id>0&&b.id>0&&hav(a,b)<NEAR;
 const tmin=(a,b)=>{if(near(a,b))return hav(a,b)*1000/1.2/60+.3;if(MX&&a.id in MX.ix&&b.id in MX.ix){const t=MX.T[MX.ix[a.id]][MX.ix[b.id]];if(isFinite(t))return t/60}return hav(a,b)*1.35/VEH[S.veh.t][1]*60};
 const tkm=(a,b)=>{if(MX&&a.id in MX.ix&&b.id in MX.ix){const t=MX.T[MX.ix[a.id]][MX.ix[b.id]];if(isFinite(t))return MX.L[MX.ix[a.id]][MX.ix[b.id]]/1000}return hav(a,b)*1.35};
@@ -931,13 +937,13 @@ function optToast(before){const a=tourMin(S.order),dt=before.t-a.t,dk=before.km-
  toast=`<div class="toast"><div class="tr">${ic.swap} ${dt>=1?`Ordre optimisé : ${Math.round(dt)} min${dk>=.5?' et '+dk.toFixed(dk>=10?0:1).replace('.',',')+' km':''} de moins`:'Ordre vérifié : c’était déjà le plus rapide'}</div></div>`;
  clearTimeout(optToast.t);optToast.t=setTimeout(()=>{toast=null;$('#ovl').innerHTML=ov},3500)}
 const pauseOn=()=>S.pause&&S.pause.on&&S.pause.at;
-function schedule(){let t=toMin(S.start),p=DEPOT,km=0,pd=0,first=true,w=0;S.eta={};S.warn={};S.pauseAt=null;const K=calK(),now=nowMin(),live=S.day===TODAY&&(S.running||now>toMin(S.start)||S.order.some(x=>{const y=byId(x);return y&&y.status!=='todo'}));
+function schedule(){let t=toMin(S.start),p=DEPOT,km=0,pd=0,first=true,w=0;const PER=perEff();S.eta={};S.warn={};S.pauseAt=null;const K=calK(),now=nowMin(),live=S.day===TODAY&&(S.running||now>toMin(S.start)||S.order.some(x=>{const y=byId(x);return y&&y.status!=='todo'}));
  for(const id of S.order){const s=byId(id);if(!s)continue;
-  w+=(near(p,s)?tmin(p,s):tmin(p,s)*K)+S.per;
-  if(s.status!=='todo'&&live){if(!near(p,s))km+=tkm(p,s);if(s.at!=null){S.eta[id]=s.at;t=s.at}else{t+=tmin(p,s)*K;S.eta[id]=Math.min(t,now);t=S.eta[id]+S.per}p=s;continue}
-  if(first&&live){t=now;if(HERE&&Date.now()-HERE.t<3e5)p={id:-7,lat:HERE.lat,lon:HERE.lon}}first=false;
+  w+=(near(p,s)?tmin(p,s):tmin(p,s)*K)+PER;
+  if(s.status!=='todo'&&live){if(!near(p,s))km+=tkm(p,s);if(s.at!=null){S.eta[id]=s.at;t=s.at}else{t+=tmin(p,s)*K;S.eta[id]=Math.min(t,now);t=S.eta[id]+PER}p=s;continue}
+  if(first&&live){t=now;if(pauseOn()&&now>=toMin(S.pause.at))pd=1;if(HERE&&Date.now()-HERE.t<3e5)p={id:-7,lat:HERE.lat,lon:HERE.lon}}first=false;
   if(!pd&&pauseOn()&&t>=toMin(S.pause.at)){S.pauseAt=t;t+=+S.pause.dur||30;pd=1}if(!near(p,s))km+=tkm(p,s);t+=near(p,s)?tmin(p,s):tmin(p,s)*K;
-  S.eta[id]=t;if(OW(s)&&(t<OW(s)[0]||t>OW(s)[1]))S.warn[id]=1;t+=S.per;p=s}
+  S.eta[id]=t;if(OW(s)&&(t<OW(s)[0]||t>OW(s)[1]))S.warn[id]=1;t+=PER;p=s}
  if(S.retDep!==false){km+=tkm(p,DEPOT);t+=tmin(p,DEPOT)*K}if(!pd&&pauseOn()&&t>=toMin(S.pause.at)&&S.order.length){S.pauseAt=t;t+=+S.pause.dur||30}S.km=km;S.dur=w+(S.retDep!==false&&p!==DEPOT?tmin(p,DEPOT)*K:0)+(pd||(pauseOn()&&S.pauseAt!=null)?(+S.pause.dur||30):0);S.end=t}
 const num=id=>S.order.indexOf(id)+1;
 const nextTodo=()=>S.order.map(byId).find(s=>s&&s.status==='todo');
