@@ -867,7 +867,7 @@ adr.onGrow=()=>{if($('#q')&&$('#q').value)suggest();if($('#eaq'))eaSuggest();if(
 routeur.veh=vehParams();routeur.load().then(()=>{GRAPH=true;loadMsg='';ensureMatrix();if(!S.running)optimize();render()}).catch(e=>{loadMsg='Réseau routier indisponible : '+e.message;render()});
 const hav=(a,b)=>{const R=6371,dLat=(b.lat-a.lat)*Math.PI/180,dLon=(b.lon-a.lon)*Math.PI/180,x=Math.sin(dLat/2)**2+Math.cos(a.lat*Math.PI/180)*Math.cos(b.lat*Math.PI/180)*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
 function applyVeh(){routeur.setVehicle(vehParams());MX=null;LEGS={};optimize()}
-function ensureMatrix(){if(!GRAPH)return;const ids=[0,...S.stops.map(s=>s.id)],sig=ids.join(',');if(MX&&MX.sig===sig)return;
+function ensureMatrix(){if(!GRAPH)return;const ids=[0,...S.stops.map(s=>s.id)],sig=ids.join(',')+'|'+DEPOT.lat+','+DEPOT.lon;if(MX&&MX.sig===sig)return;
  const m=routeur.matrix(ids.map(id=>P(byId(id))));MX={sig,ix:Object.fromEntries(ids.map((id,i)=>[id,i])),T:m.T,L:m.L}}
 let HERE=null;const nowMin=()=>{const d=new Date();return d.getHours()*60+d.getMinutes()+d.getSeconds()/60};
 const calK=()=>S.cal2&&S.cal2.n>=3?Math.max(.8,Math.min(1.5,S.cal2.k)):1;
@@ -937,7 +937,7 @@ function optToast(before){const a=tourMin(S.order),dt=before.t-a.t,dk=before.km-
  toast=`<div class="toast"><div class="tr">${ic.swap} ${dt>=1?`Ordre optimisé : ${Math.round(dt)} min${dk>=.5?' et '+dk.toFixed(dk>=10?0:1).replace('.',',')+' km':''} de moins`:'Ordre vérifié : c’était déjà le plus rapide'}</div></div>`;
  clearTimeout(optToast.t);optToast.t=setTimeout(()=>{toast=null;$('#ovl').innerHTML=ov},3500)}
 const pauseOn=()=>S.pause&&S.pause.on&&S.pause.at;
-function schedule(){let t=toMin(S.start),p=DEPOT,km=0,pd=0,first=true,w=0;const PER=perEff();S.eta={};S.warn={};S.pauseAt=null;const K=calK(),now=nowMin(),live=S.day===TODAY&&(S.running||now>toMin(S.start)||S.order.some(x=>{const y=byId(x);return y&&y.status!=='todo'}));
+function schedule(){ensureMatrix();let t=toMin(S.start),p=DEPOT,km=0,pd=0,first=true,w=0;const PER=perEff();S.eta={};S.warn={};S.pauseAt=null;const K=calK(),now=nowMin(),live=S.day===TODAY&&(S.running||now>toMin(S.start)||S.order.some(x=>{const y=byId(x);return y&&y.status!=='todo'}));
  for(const id of S.order){const s=byId(id);if(!s)continue;
   w+=(near(p,s)?tmin(p,s):tmin(p,s)*K)+PER;
   if(s.status!=='todo'&&live){if(!near(p,s))km+=tkm(p,s);if(s.at!=null){S.eta[id]=s.at;t=s.at}else{t+=tmin(p,s)*K;S.eta[id]=Math.min(t,now);t=S.eta[id]+PER}p=s;continue}
