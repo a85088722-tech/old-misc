@@ -551,6 +551,11 @@ class Routeur {
     const fill = st.slice(0, nN), adj = new Int32Array(st[nN]);
     for (let i = 0; i < nS; i++) { if (this.sf[i] & 1) adj[fill[this.sa[i]]++] = i * 2; if (this.sf[i] & 2) adj[fill[this.sb[i]]++] = i * 2 + 1; }
     this.st = st; this.adj = adj;
+    { const b0 = new Int16Array(nS), b1 = new Int16Array(nS), br = (x0, y0, x1, y1) => Math.round(Math.atan2(x1 - x0, -(y1 - y0)) * 180 / Math.PI);
+      for (let i = 0; i < nS; i++) { const a = this.sa[i], b = this.sb[i], g0 = this.gs[i], g1 = this.gs[i + 1];
+        const fx = g1 > g0 ? this.gp[2 * g0] : this.nx[b], fy = g1 > g0 ? this.gp[2 * g0 + 1] : this.ny[b], lx = g1 > g0 ? this.gp[2 * (g1 - 1)] : this.nx[a], ly = g1 > g0 ? this.gp[2 * (g1 - 1) + 1] : this.ny[a];
+        b0[i] = br(this.nx[a], this.ny[a], fx, fy); b1[i] = br(lx, ly, this.nx[b], this.ny[b]); }
+      this.b0 = b0; this.b1 = b1; }
     // index spatial des tronçons
     const G = this.grid = new Map(), C = 1024;
     for (let i = 0; i < nS; i++) {
@@ -712,6 +717,16 @@ class Routeur {
     if (this.sf[i] & 2) out.push([this.sb[i], (1 - f) * T + p1, (1 - f) * L, 1]);
     return out;
   }
+  _turn(pc, code, deg) { // virage à gauche et demi-tour : coût en secondes (on roule à droite)
+    const ip = pc >> 1, op = code >> 1; if (ip === op && deg > 1) return 180;
+    const inB = pc & 1 ? this.b0[ip] + 180 : this.b1[ip], outB = code & 1 ? this.b1[op] + 180 : this.b0[op];
+    let d = outB - inB; d = ((d % 360) + 540) % 360 - 180;
+    if ((this.sf[ip] & 4) || (this.sf[op] & 4)) return 0; // rond-point : jamais pénalisé
+    if (d <= -150 || d >= 150) return deg > 1 ? 180 : 20; // demi-tour (sauf impasse)
+    if (d <= -45) { const big = Math.min(this.sc[ip], this.sc[op]); return 25 + (big <= 3 ? 35 : big <= 4 ? 15 : 0); } // à gauche, plus cher sur grand axe
+    if (d >= 45) return 3; // à droite
+    return 0;
+  }
   _search(src, tgt, all) {
     const D = this.dist, Lm = this.len, P = this.prev, S = this.stamp, gen = ++this.gen, H = new Heap();
     const tx = tgt ? tgt.px - this.OX : 0, ty = tgt ? tgt.py - this.OY : 0, VMAX = 33;
@@ -729,8 +744,10 @@ class Routeur {
       const dn = D[n];
       if (f - h(n) > dn + 1e-6) continue;
       const e = endMap.get(n); if (e && dn + e[1] < best) { best = dn + e[1]; bestEnd = { node: n, e }; }
+      const pc = this.turnOn && P[n] >= 0 && S[n] === gen ? P[n] : -1, deg = this.st[n + 1] - this.st[n];
       for (let k = this.st[n]; k < this.st[n + 1]; k++) {
-        const code = this.adj[k], i = code >> 1, c = code & 1 ? this.tb[i] : this.tt[i]; if (c === Infinity) continue; const m = code & 1 ? this.sa[i] : this.sb[i], nd = dn + c;
+        const code = this.adj[k], i = code >> 1, c0 = code & 1 ? this.tb[i] : this.tt[i]; if (c0 === Infinity) continue; const m = code & 1 ? this.sa[i] : this.sb[i];
+        let c = c0; if (pc >= 0) c += this._turn(pc, code, deg); const nd = dn + c;
         if (S[m] !== gen || nd < D[m]) { S[m] = gen; D[m] = nd; Lm[m] = Lm[n] + this.sl[i] / 10; P[m] = code; H.push(nd + h(m), m); }
       }
     }
