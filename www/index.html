@@ -809,6 +809,23 @@ html:not([data-theme=light]) .micb{background:#fff!important;color:var(--navy)!i
 .mfhint.shot{background:var(--acc)}
 .simtag i{background:var(--acc)}
 .seg2 button.on,html .seg2 button.on,:root[data-theme=light] .seg2 button.on,html[data-theme=light] .seg2 button.on{background:var(--acc);color:#fff;box-shadow:none}
+/* mode conduite et alertes, nouvelle identité */
+.dv-top,.dv-top:not(.arr){border-radius:18px;background:var(--navy);box-shadow:0 4px 16px #0B1B3340}
+.dv-top.arr{background:#0E3A8A}
+.dv-d,.dv-sp .v b,.dv-eta b{font-family:var(--fd);font-weight:700}
+.dv-sp,.dv-eta{border-radius:16px;background:var(--navy);backdrop-filter:none;-webkit-backdrop-filter:none}
+.dv-sp.over{background:#E07A12}
+.dv-eta small{color:#B8C4D8;opacity:1}
+.dv-btns button{border-radius:16px;font-weight:600;box-shadow:none}
+.dv-btns .ok{background:var(--acc)}
+.dv-btns .rd,.dv-btns .ex{background:var(--navy2)}
+.dvnote{background:#FFF1E2;color:var(--navy);border-radius:16px}
+.dv-rad,.radb{background:#F28C28;color:var(--navy);box-shadow:0 4px 16px #0B1B3340}
+.dv-rad{border-radius:16px}.radb{border-radius:14px}
+html #view .speed.over{background:#F28C28;color:var(--navy)}html #view .speed.over small{color:var(--navy)}
+html #view .spill{background:none!important;box-shadow:none!important}
+html #view .spill span{background:#fff;color:var(--navy);box-shadow:var(--sh-1)}
+html #view .micn{box-shadow:0 0 0 2px #fff,0 4px 14px #0B1B3359}
 /* ===== GPS ===== */
 html #view .ncard{background:var(--navy);border-radius:18px;padding:14px 16px 0!important;gap:14px;box-shadow:0 4px 16px #0B1B3340;flex-wrap:wrap;overflow:hidden}
 html #view .ncard.arr{background:#0E3A8A}
@@ -1241,7 +1258,9 @@ function follow(jump){carte.style=navStyle();carte.allowRotate=true;tiltDom();
 /* vues de la carte pendant le GPS : 3D, 2D cap en haut, 2D nord en haut, vue d'ensemble + zoom + jour/nuit */
 const NAVVIEWS=[['3d','3D','Perspective, la route devant toi'],['2d','2D','Ta direction toujours vers le haut'],['north','Nord','Le nord toujours en haut'],['over','Ensemble','Tout le trajet jusqu’à l’arrêt']];
 function navZ(kmh){const z=kmh>75?15.6:kmh>45?16.4:17.1;return z+({proche:.8,loin:-1.1}[S.navZoom]||0)+(S.navView==='3d'?.6:0)}
-function navAnchor(){if(S.drive){const b=document.querySelector('.dv-bot'),H=carte.H||844,bh=b?b.offsetHeight+20:280;const y=Math.min(.8,(H-bh-(S.navView==='3d'?70:120))/H);return [.5,S.navView==='3d'?y:Math.min(y,.6)]}return S.navView==='3d'?[.5,NAV.open?.78:.83]:[.5,NAV.open?.5:.6]}
+function navAnchor(){if(S.drive){const b=document.querySelector('.dv-bot'),H=carte.H||844,bh=b?b.offsetHeight+20:280;const y=Math.min(.8,(H-bh-(S.navView==='3d'?70:120))/H);return [.5,S.navView==='3d'?y:Math.min(y,.6)]}const H=carte.H||innerHeight,c=document.getElementById('nvT'),sh=document.getElementById('nvSh');
+ const top=c?c.getBoundingClientRect().bottom+10:150,bot=sh?sh.getBoundingClientRect().top-70:H*.65;
+ if(bot-top<120)return [.5,.5];const y=top+(bot-top)*(S.navView==='3d'?.62:.5);return [.5,Math.max(.3,Math.min(.75,y/H))]}
 function navStyle(){let m=S.navLight||(S.navDark?'nuit':'jour');if(m==='auto'){const hh=new Date().getHours();m=hh>=7&&hh<18?'jour':'nuit'}return m==='nuit'?'couleurN':m==='jour'?'couleur':m}
 function navOver(D){const now=performance.now();carte.me&&(carte.me.h=carte.me.h);if(NAV.ovT&&now-NAV.ovT<3000)return carte.redraw();NAV.ovT=now;const r=NAV.route;if(!r)return carte.redraw();
  const k=idxAt(r,NAV.along||0),pts=[[D.u,D.v]];for(let i=k;i<r.pts.length;i+=Math.max(1,Math.floor((r.pts.length-k)/60)))pts.push(r.pts[i]);pts.push(r.pts[r.pts.length-1]);

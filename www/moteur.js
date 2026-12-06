@@ -423,12 +423,12 @@ class Carte {
     ctx.save(); ctx.translate(x, y); ctx.rotate((m.h || 0) * Math.PI / 180 + this.rot);
     if (m.nav) { // flèche ronde : halo violet, anneau blanc, disque violet, flèche blanche
       const vio = (STY[this.style] || {}).route || '#1f5eff';
-      ctx.beginPath(); ctx.arc(0, 0, 30, 0, 7); ctx.fillStyle = vio + '2e'; ctx.fill();
-      ctx.shadowColor = '#0004'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
-      ctx.beginPath(); ctx.arc(0, 0, 21, 0, 7); ctx.fillStyle = '#fff'; ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 0, 40, 0, 7); ctx.fillStyle = vio + '40'; ctx.fill();
+      ctx.shadowColor = '#0006'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
+      ctx.beginPath(); ctx.arc(0, 0, 27, 0, 7); ctx.fillStyle = '#fff'; ctx.fill();
       ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
-      ctx.beginPath(); ctx.arc(0, 0, 17, 0, 7); ctx.fillStyle = vio; ctx.fill();
-      ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(8, 9); ctx.lineTo(0, 4); ctx.lineTo(-8, 9); ctx.closePath(); ctx.fillStyle = '#fff'; ctx.lineJoin = 'round'; ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 0, 22, 0, 7); ctx.fillStyle = vio; ctx.fill();
+      ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(10, 11); ctx.lineTo(0, 5); ctx.lineTo(-10, 11); ctx.closePath(); ctx.fillStyle = '#fff'; ctx.lineJoin = 'round'; ctx.fill();
     } else {
       ctx.beginPath(); ctx.arc(0, 0, 9, 0, 7); ctx.fillStyle = '#2f7cf6'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
       if (m.h != null) { ctx.beginPath(); ctx.moveTo(0, -17); ctx.lineTo(6, -10); ctx.lineTo(-6, -10); ctx.fillStyle = '#2f7cf6'; ctx.fill(); }
