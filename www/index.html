@@ -1022,7 +1022,8 @@ function mapOverview(){
 
 /* ---------- navigation GPS maison ---------- */
 const NAV={follow:true,spoken:{},mode:null,hs:0};
-const say=t=>{if(S.mute)return;const pk=packFor(t);if(pk){packPlay(pk);return}if(aiVoiceOn()){aiSpeak(t);return}sayIos(t)};
+const sayCue=t=>/^Vous êtes arrivé/.test(t)?'arrive':/^(Nouvel itinéraire|Route fermée)/.test(t)?'reroute':/^(Attention, retard|Bouchon)/.test(t)?'alert':/radar|Radar/.test(t)&&/dans \d+ mètres/.test(t)?'radar':/^(Dans \d+ mètres, |Au rond-point|Tournez|Serrez|Prenez|Faites demi-tour|Rejoignez|Votre arrêt est dans)/.test(t)?'man':null;
+const say=t=>{if(S.mute)return;const c=sayCue(String(t||'')),w=c?sfx(c):0,go=()=>{const pk=packFor(t);if(pk){packPlay(pk);return}if(aiVoiceOn()){aiSpeak(t);return}sayIos(t)};if(w>0)setTimeout(go,Math.round(w*1000)+40);else go()};
 const sayIos=t=>{try{if(!window.speechSynthesis)return;try{if(VAI.src){VAI.src.stop();VAI.src=null}}catch(e){}const u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';u.rate=1.03;const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.toLowerCase().startsWith('fr'));if(v)u.voice=v;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}};
 function prevPoint(stop){const i=stop.dep?S.order.length:S.order.indexOf(stop.id);for(let k=i-1;k>=0;k--){const s=byId(S.order[k]);if(s&&s.status!=='todo')return P(s)}return P(DEPOT)}
 function startNav(stop){
@@ -1328,7 +1329,7 @@ function viewLoad(){plan();const ord=S.order.map(byId).filter(Boolean);const seq
  <button class="btn sec" data-act="unload">Tout décocher</button><div class="sample">En orange : les premiers arrêts de la tournée, qui finissent près des portes. Le plan se recalcule si la tournée change.</div></div>`}
 /* ---------- Manifeste ---------- */
 let MF=null,CAP=null,SCN=null;
-function mfInit(){if(MF)return MF;MF=new TManifeste.Manifeste(adr,()=>S.zones);MF.carnet=bookFind;MF.onChange=mfUpdate;MF.lecteur.onState=mfUpdate;return MF}
+function mfInit(){if(MF)return MF;MF=new TManifeste.Manifeste(adr,()=>S.zones);MF.carnet=bookFind;MF.onChange=()=>{const n=MF.items.size;if(n>(MF._ns||0))sfx('scan');MF._ns=n;mfUpdate()};MF.lecteur.onState=mfUpdate;return MF}
 function viewManifest(){mfInit();MF.lecteur.init().catch(()=>{});
  return `<div class="page" id="mfP"><div class="ph"><button class="fab" style="margin:0;background:var(--card2)" data-go="map" aria-label="Retour">${ic.back}</button><h2>Manifeste</h2></div>
  <div class="mut">Filme l'écran du PDA et fais défiler : chaque nouvel écran est capté tout seul, lu dans le téléphone (sans réseau) et corrigé avec les adresses de la carte.</div>
@@ -1397,7 +1398,7 @@ function viewScan(){const n=S.stops.reduce((a,s)=>a+((s.parcels||[]).length),0);
  <div id="scR"></div></div>`}
 async function scCamera(){const box=$('#scCam'),b=$('#scB');if(SCN){SCN.stop();SCN=null;box.style.display='none';b.innerHTML=`${ic.bar} Scanner avec la caméra`;return}
  box.style.display='block';b.innerHTML=`${ic.sq} Arrêter`;
- SCN=new TManifeste.Scanner($('#scV'),code=>{$('#scIn').value=code;scanResult(code);if(findParcel(code)){SCN.stop();SCN=null;box.style.display='none';b.innerHTML=`${ic.bar} Scanner un autre colis`}});
+ SCN=new TManifeste.Scanner($('#scV'),code=>{sfx('scan');$('#scIn').value=code;scanResult(code);if(findParcel(code)){SCN.stop();SCN=null;box.style.display='none';b.innerHTML=`${ic.bar} Scanner un autre colis`}});
  try{await SCN.start()}catch(e){SCN=null;box.style.display='none';b.innerHTML=`${ic.bar} Scanner avec la caméra`;$('#scR').innerHTML='<div class="scanres mut">La caméra est bloquée ici (elle marchera dans l\'app installée). Tape le numéro en attendant.</div>'}}
 function zoneGrid(f){f=(f||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
  // sans filtre : tes codes + ceux de ta province (toute la Belgique quand tu tapes)
@@ -1473,7 +1474,7 @@ function render(){applyTheme();{const vw=document.getElementById('view');if(vw)v
  if(v==='nav'){navDom();follow(false)}else{if(lastView==='nav')userMoved=false;mapOverview();computeLegs()}
  lastView=v}
 function openStop(id){if(id===-1)return;ov=stopPanel(byId(id));render()}
-function afterDone(s){ov='';if(s.status!=='todo')learn(s);if(s.status==='ok')bookSave(s);
+function afterDone(s){ov='';if(s.status!=='todo')learn(s);sfx(s.status==='ok'?'ok':s.status==='ko'?'ko':'');if(s.status==='ok')bookSave(s);
  toast=null;
  clearTimeout(afterDone.t);afterDone.t=setTimeout(()=>{toast=null;$('#ovl').innerHTML=ov},6000);
  if(S.view==='nav'||NAV.walk){const n=nextTodo();if(n&&near(s,n)){return walkTo(n,s)}NAV.walk=false;if(n){$('#ovl').innerHTML=toast||'';return startNav(n)}if(S.retDep!==false){$('#ovl').innerHTML=toast||'';say('Dernier arrêt terminé. Retour au dépôt');return startNav(depStop())}S.view='map'}
@@ -1667,6 +1668,21 @@ function viewAvoid(){const L=S.avoid||[];return `<div class="page avl"><div clas
  <div class="sample">Pour en ajouter une : pendant le GPS, quand tu es dans la rue, touche ⋯ puis « Éviter cette rue » (travaux, rue trop étroite, interdite aux camionnettes…).</div>
  <h3 style="margin-top:22px">Adresses mémorisées</h3><div class="box">${Object.values(S.mem||{}).length?Object.entries(S.mem).map(([k,m])=>`<div class="field"><span><b>${esc(m.addr||k)}</b><small class="mut">${m.u!=null?'Place de parking':''}${m.u!=null&&m.note?' · ':''}${esc(m.note||'')}</small></span><button class="chip" data-memdel="${esc(k)}" style="padding:9px 14px">Effacer</button></div>`).join(''):'<div class="field"><span class="mut">Aucune adresse mémorisée. Ouvre un arrêt pour ajouter une note ou ta place de parking.</span></div>'}</div></div>`}
 // alerte créneau : un arrêt va être raté alors qu'en y allant maintenant ça passe
+/* ---------- signaux sonores : sons synthétisés dans le téléphone (aucun fichier, aucun réseau) ---------- */
+function sfxOn(){return (S.ai||{}).sfx!==false&&!S.mute}
+function tone(f,t,d,o){const g=AC.createGain(),x=AC.createOscillator();x.type=(o&&o.type)||'sine';x.frequency.setValueAtTime(f,t);if(o&&o.to)x.frequency.exponentialRampToValueAtTime(o.to,t+d);
+ const v=(o&&o.v)||.32;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+d);x.connect(g);g.connect(AC.destination);x.start(t);x.stop(t+d+.02)}
+const SFX={
+ man:t=>{tone(1318.5,t,.16,{v:.22});tone(1760,t+.09,.22,{v:.2});return .3},                         // virage : petit carillon
+ arrive:t=>{[1046.5,1318.5,1568,2093].forEach((f,i)=>tone(f,t+i*.09,.28,{v:.22}));return .55},       // arrivée : arpège montant
+ ok:t=>{tone(1568,t,.12,{v:.26});tone(2093,t+.1,.3,{v:.24});return .4},                             // livré : ding-ding
+ ko:t=>{tone(587,t,.18,{v:.24,type:'triangle'});tone(440,t+.14,.3,{v:.24,type:'triangle'});return .45}, // échec : deux notes graves
+ scan:t=>{tone(1900,t,.09,{v:.22,type:'square'});return .1},                                        // colis lu : bip de caisse
+ reroute:t=>{tone(700,t,.32,{v:.18,to:1400});return .35},                                            // nouvel itinéraire : glissé montant
+ alert:t=>{tone(880,t,.16,{v:.28,type:'triangle'});tone(659,t+.2,.16,{v:.28,type:'triangle'});tone(880,t+.4,.22,{v:.28,type:'triangle'});return .65}, // retard, bouchon
+ micOn:t=>{tone(900,t,.14,{v:.2,to:1500});return .15},micOff:t=>{tone(1400,t,.14,{v:.2,to:800});return .15},
+ radar:t=>{for(let i=0;i<3;i++)tone(1046.5,t+i*.16,.11,{v:.3,type:'square'});return .5}};
+function sfx(n){if(!sfxOn()||!SFX[n])return 0;try{audioOn();if(!AC)return 0;return SFX[n](AC.currentTime+.02)}catch(e){return 0}}
 /* ---------- pack de voix enregistré (ta voix ElevenLabs) : annonces du GPS instantanées, sans internet ---------- */
 const PACK={buf:{},ready:false,loading:null,srcs:[]};
 const PACK_IDS=['d50','d100','d150','d200','d400','d500','d600','d700','puis','depart','continue','droite','gauche','slight-droite','slight-gauche','sharp-droite','sharp-gauche','uturn','exit-droite','exit-gauche','ramp','merge','rb1','rb2','rb3','rb4','rb5','rb6','arr50','arr100','arr150','side-droite','side-gauche','arrive','apied','retourdepot','bienvenue','reroute','ferme','bouchon','plusrapide','radar','lim30','lim50','lim70','lim90','lim120','trdebut','trfin','moyenne','retard','ordre','place','radarok','evitee','adresse','point','vitesse','fait','ecoute','rien','pascompris','arrnotee','livre','echec','atemps','risque','plusaucun','premier','micro'];
@@ -1788,13 +1804,13 @@ function vxPush(who,t){VX.msgs.push({who,t});VX.msgs=VX.msgs.slice(-4);clearTime
 async function ecoute(){const V=voixNat();
  if(VX.on){try{if(V)V.arreter();else if(VX.rec)VX.rec.stop()}catch(e){}return}
  try{speechSynthesis&&speechSynthesis.cancel()}catch(e){}
- VX.on=true;VX.part='';vxDom();let txt='';
+ VX.on=true;VX.part='';vxDom();sfx('micOn');let txt='';
  try{
   if(V){let h=null;try{h=await V.addListener('partiel',d=>{VX.part=d.texte||'';vxDom()})}catch(e){}try{const r=await V.ecouter({max:8});txt=r.texte||''}finally{try{h&&h.remove&&h.remove()}catch(e){}}}
   else{const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)throw new Error('La reconnaissance vocale n\'est pas disponible ici.');
    txt=await new Promise((ok,ko)=>{const r=VX.rec=new R();r.lang='fr-FR';r.interimResults=true;let last='';r.onresult=e=>{last=[...e.results].map(x=>x[0].transcript).join(' ');VX.part=last;vxDom()};r.onerror=e=>ko(new Error(e.error==='not-allowed'?'Le micro est refusé.':'Je n\'ai rien entendu.'));r.onend=()=>ok(last);r.start()})}
  }catch(e){VX.on=false;vxPush('ia',/refus/.test(e.message||'')?'Le micro ou la reconnaissance vocale est refusé. Autorise-les dans Réglages, Casario.':(e.message||'Micro indisponible.'));return}
- VX.on=false;VX.part='';txt=(txt||'').trim();if(!txt){vxPush('ia','Je n\'ai rien entendu.');return}
+ VX.on=false;VX.part='';sfx('micOff');txt=(txt||'').trim();if(!txt){vxPush('ia','Je n\'ai rien entendu.');return}
  vxPush('me',txt);let rep;try{rep=await vxAnswer(txt)}catch(e){rep='Je n\'ai pas pu répondre : '+e.message}vxPush('ia',rep)}
 const vnz=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[’]/g,"'").replace(/[^a-z0-9' ]/g,' ').replace(/\s+/g,' ').trim();
 function vxFind(q,list){q=vnz(q).replace(/^(le|la|les|l'|chez|madame|monsieur|mme|mr|m|arret|numero|stop)\s+/g,'').trim();
@@ -1870,7 +1886,7 @@ function viewAssist(){const L=S.lrn||{},cl=Object.values(L.cl||{}).filter(e=>e.n
  ${row('late','Alerte de retard','Clients avec un créneau')}
  ${row('voice','Commandes vocales','Bouton micro, réponse lue à voix haute')}
  ${row('bilan','Bilan de fin de journée','Au retour au dépôt')}</div>
- <h3 style="margin-top:22px">Voix</h3><div class="box"><div class="field"><span>Pack de voix du GPS<small class="mut" style="display:block;font-size:12px">${PACK_IDS.length} phrases enregistrées, sans internet</small></span><div style="display:flex;gap:8px;align-items:center"><button class="chip" style="padding:8px 12px" data-aipack="test">Écouter</button><div class="seg2"><button class="${packOn()?'on':''}" data-aipack="1">Oui</button><button class="${!packOn()?'on':''}" data-aipack="0">Non</button></div></div></div><div class="field"><span>Autres phrases<small class="mut" style="display:block;font-size:12px">Noms, heures, réponses libres</small></span><div class="seg2"><button class="${(S.ai||{}).voice2==='ia'?'on':''}" data-aivoice="ia">IA</button><button class="${(S.ai||{}).voice2!=='ia'?'on':''}" data-aivoice="ios">iPhone</button></div></div>
+ <h3 style="margin-top:22px">Voix</h3><div class="box"><div class="field"><span>Pack de voix du GPS<small class="mut" style="display:block;font-size:12px">${PACK_IDS.length} phrases enregistrées, sans internet</small></span><div style="display:flex;gap:8px;align-items:center"><button class="chip" style="padding:8px 12px" data-aipack="test">Écouter</button><div class="seg2"><button class="${packOn()?'on':''}" data-aipack="1">Oui</button><button class="${!packOn()?'on':''}" data-aipack="0">Non</button></div></div></div><div class="field"><span>Signaux sonores<small class="mut" style="display:block;font-size:12px">Virage, arrivée, livré, échec, scan, alertes</small></span><div style="display:flex;gap:8px;align-items:center"><button class="chip" style="padding:8px 12px" data-aisfx="test">Écouter</button><div class="seg2"><button class="${(S.ai||{}).sfx!==false?'on':''}" data-aisfx="1">Oui</button><button class="${(S.ai||{}).sfx===false?'on':''}" data-aisfx="0">Non</button></div></div></div><div class="field"><span>Autres phrases<small class="mut" style="display:block;font-size:12px">Noms, heures, réponses libres</small></span><div class="seg2"><button class="${(S.ai||{}).voice2==='ia'?'on':''}" data-aivoice="ia">IA</button><button class="${(S.ai||{}).voice2!=='ia'?'on':''}" data-aivoice="ios">iPhone</button></div></div>
  ${(S.ai||{}).voice2==='ia'?AI_VOICES.map(([v,d])=>`<div class="field"><span>${v}<small class="mut" style="display:block;font-size:12px">${d}</small></span><div style="display:flex;gap:8px"><button class="chip" style="padding:8px 12px" data-aivtest="${v}">Écouter</button><button class="chip${((S.ai||{}).voiceName||'Aoede')===v?' on':''}" style="padding:8px 12px${((S.ai||{}).voiceName||'Aoede')===v?';background:var(--blue);color:#fff':''}" data-aivpick="${v}">${((S.ai||{}).voiceName||'Aoede')===v?'Choisie':'Choisir'}</button></div></div>`).join(''):''}</div>
  <div class="sample" id="vaiMsg">${(S.ai||{}).voice2==='ia'?(S.aiKey?'Chaque phrase est gardée dans le téléphone : les annonces qui reviennent sont instantanées. Sans réseau, la voix de l’iPhone prend le relais.':'La voix IA utilise ta clé Google Gemini : ajoute-la plus bas.'):''}</div>
  <h3 style="margin-top:22px">IA en ligne (optionnelle)</h3><div class="box">
@@ -1879,13 +1895,14 @@ function viewAssist(){const L=S.lrn||{},cl=Object.values(L.cl||{}).filter(e=>e.n
  ${cl.length?`<h3 style="margin-top:22px">Temps appris par client</h3><div class="box">${cl.slice(0,8).map(e=>`<div class="field"><span>${esc(e.nm||'Client')}<small class="mut" style="display:block;font-size:12px">${e.n} visites</small></span><b>${Math.max(1,Math.round(e.m))} min</b></div>`).join('')}</div>`:''}
  <button class="btn sec" style="color:#ffb547;margin-top:18px" data-act="aiclr">Effacer ce que l'app a appris</button>
  <div class="sample">Commandes vocales : « il me reste combien », « mets Dupont en premier », « c'est quoi le prochain », « je suis arrivé », « c'est livré », « client absent », « est-ce que je suis en retard ».</div></div>`}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-aisfx]');if(!t)return;S.ai=S.ai||{};const v=t.dataset.aisfx;if(v==='test'){audioOn();const L=['man','arrive','ok','ko','scan','alert'];let d=0;L.forEach(n=>{setTimeout(()=>{const m=S.mute;S.mute=false;sfx(n);S.mute=m},d);d+=900});return}S.ai.sfx=v==='1';save();render()});
 document.addEventListener('click',e=>{const t=e.target.closest('[data-aipack]');if(!t)return;S.ai=S.ai||{};const v=t.dataset.aipack;if(v==='test'){packLoad().then(()=>packPlay(['d200','droite','puis','rb2']));return}S.ai.pack=v==='1';save();render()});
 document.addEventListener('click',e=>{const t=e.target.closest('[data-aivoice],[data-aivtest],[data-aivpick]');if(!t)return;const d=t.dataset;S.ai=S.ai||{};audioOn();
  if(d.aivoice){S.ai.voice2=d.aivoice;save();render()}else if(d.aivpick){S.ai.voiceName=d.aivpick;save();render();aiVoiceTest(d.aivpick)}else if(d.aivtest)aiVoiceTest(d.aivtest)});
 document.addEventListener('click',e=>{const t=e.target.closest('[data-aiset]');if(!t)return;S.ai=S.ai||{};S.ai[t.dataset.aiset]=t.dataset.v==='1';MX=MX;liveWarn.k=null;save();render()});
 
 function navWarn(){const now=performance.now();if(NAV.lwT&&now-NAV.lwT<20000)return;NAV.lwT=now;const w=liveWarn();const hw=lwHtml(w);
- if(w&&NAV.lwS!==w.s.id){NAV.lwS=w.s.id;beep(2,740);say(`Attention, retard prévu chez ${w.s.name||'un client'}.${w.alt?' Un autre ordre est proposé.':''}`)}
+ if(w&&NAV.lwS!==w.s.id){NAV.lwS=w.s.id;say(`Attention, retard prévu chez ${w.s.name||'un client'}.${w.alt?' Un autre ordre est proposé.':''}`)}
  for(const id of ['nvW','dvW']){const e=document.getElementById(id);if(e)e.innerHTML=hw}}
 document.addEventListener('click',e=>{const t=e.target.closest('[data-lw],[data-mem],[data-wk],[data-av],[data-memdel],[data-n7]');if(!t)return;const d=t.dataset;
  if(d.lw){const s=byId(+d.id);if(!s)return;if(d.lw==='alt'){lwApply();return}if(d.lw==='no'){(S.wdis=S.wdis||{})[s.id]=1;save();NAV.lwT=0;if(S.view==='nav')navWarn();else render();return}
