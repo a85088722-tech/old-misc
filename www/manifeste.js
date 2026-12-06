@@ -343,16 +343,62 @@ class Manifeste {
 }
 const cap = s => s.toLowerCase().replace(/(^|[\s'’\-])([a-z\u00E0-\u00FF])/g, (a, b, c) => b + c.toUpperCase()).replace(/\b(De|Du|Des|La|Le|Les|Et|D|L|Sur|Aux?|Lez|Lès|Sous)\b/g, w => w.toLowerCase()).replace(/^./, c => c.toUpperCase());
 
+/* ---------- caméra native de l'app iPhone (la caméra du navigateur interne n'y marche pas) ---------- */
+let CAMP = null;
+function camNatif() {
+  const C = window.Capacitor; if (!C || !C.isNativePlatform || !C.isNativePlatform()) return null;
+  if (C.isPluginAvailable && !C.isPluginAvailable('CameraFlux')) return null;
+  if (!CAMP) CAMP = C.registerPlugin ? C.registerPlugin('CameraFlux') : (C.Plugins && C.Plugins.CameraFlux);
+  return CAMP || null;
+}
+const loadImg = src => new Promise((ok, ko) => { const im = new Image(); im.onload = () => ok(im); im.onerror = ko; im.src = src; });
+/* aperçu : une image mise à jour en continu à la place de la vidéo */
+class CamNat {
+  constructor(video) { this.video = video; this.p = camNatif(); }
+  async start() {
+    await this.p.start();
+    this.img = document.createElement('img'); this.img.className = 'camnat';
+    this.img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block';
+    this.video.style.display = 'none'; this.video.parentNode.insertBefore(this.img, this.video);
+    this.on = true;
+  }
+  async frame(w = 420, q = .55) {
+    const r = await this.p.frame({ w, q }); if (!r || !r.image) return null;
+    const im = await loadImg(r.image); return im;
+  }
+  async preview() { const im = await this.frame(); if (im && this.img) this.img.src = im.src; return im; }
+  stop() { this.on = false; try { this.p.stop(); } catch (e) {} if (this.img) this.img.remove(); this.img = null; this.video.style.display = ''; }
+}
+
 /* ---------- capture automatique de chaque nouvel écran ---------- */
 class Capteur {
   constructor(video, onShot, onInfo) { this.video = video; this.onShot = onShot; this.onInfo = onInfo; }
   async start() {
-    this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
-    this.video.srcObject = this.stream; await this.video.play();
     const c = document.createElement('canvas'); c.width = 48; c.height = 64; const x = c.getContext('2d', { willReadFrequently: true });
     let prev = null, still = 0; this.last = null;
-    const small = () => { x.drawImage(this.video, 0, 0, 48, 64); const d = x.getImageData(0, 0, 48, 64).data, g = new Uint8Array(48 * 64); for (let i = 0, j = 0; i < d.length; i += 4, j++) g[j] = (d[i] + d[i + 1] * 2 + d[i + 2]) >> 2; return g; };
     const diff = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; };
+    const gray = src => { x.drawImage(src, 0, 0, 48, 64); const d = x.getImageData(0, 0, 48, 64).data, g = new Uint8Array(48 * 64); for (let i = 0, j = 0; i < d.length; i += 4, j++) g[j] = (d[i] + d[i + 1] * 2 + d[i + 2]) >> 2; return g; };
+    if (camNatif()) { // app iPhone : caméra Apple
+      const cam = this.cam = new CamNat(this.video); await cam.start();
+      const tick = async () => {
+        if (!cam.on) return;
+        try {
+          const im = await cam.preview();
+          if (im) {
+            const g = gray(im); const motion = prev ? diff(g, prev) : 99; prev = g;
+            still = motion < 3.5 ? still + 1 : 0;
+            const change = this.last ? diff(g, this.last) : 99;
+            if (still >= 3 && change > 9) { this.last = g; still = 0; const big = await cam.frame(2200, .92); if (big && cam.on) { this.onShot(big); this.onInfo && this.onInfo('shot'); } }
+            else this.onInfo && this.onInfo(motion >= 3.5 ? 'move' : change <= 9 ? 'same' : 'wait');
+          }
+        } catch (e) {}
+        if (cam.on) this.timer = setTimeout(tick, 120);
+      };
+      tick(); return;
+    }
+    this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+    this.video.srcObject = this.stream; await this.video.play();
+    const small = () => { x.drawImage(this.video, 0, 0, 48, 64); const d = x.getImageData(0, 0, 48, 64).data, g = new Uint8Array(48 * 64); for (let i = 0, j = 0; i < d.length; i += 4, j++) g[j] = (d[i] + d[i + 1] * 2 + d[i + 2]) >> 2; return g; };
     this.timer = setInterval(() => {
       if (!this.video.videoWidth) return;
       const g = small(); const motion = prev ? diff(g, prev) : 99; prev = g;
@@ -362,13 +408,22 @@ class Capteur {
       else this.onInfo && this.onInfo(motion >= 3.5 ? 'move' : change <= 9 ? 'same' : 'wait');
     }, 180);
   }
-  stop() { clearInterval(this.timer); if (this.stream) this.stream.getTracks().forEach(t => t.stop()); this.stream = null; }
+  stop() { clearInterval(this.timer); clearTimeout(this.timer); if (this.cam) { this.cam.stop(); this.cam = null; } if (this.stream) this.stream.getTracks().forEach(t => t.stop()); this.stream = null; }
 }
 
 /* ---------- lecture de codes-barres de colis (hors ligne) ---------- */
 class Scanner {
   constructor(video, onCode) { this.video = video; this.onCode = onCode; }
   async start() {
+    if (camNatif()) { // app iPhone : caméra et lecture des codes par Apple
+      const cam = this.cam = new CamNat(this.video); await cam.start(); let n = 0;
+      const tick = async () => {
+        if (!cam.on) return;
+        try { await cam.preview(); if (n++ % 2 === 0) { const r = await cam.p.scan(); if (cam.on && r && r.codes && r.codes[0]) this.onCode(r.codes[0]); } } catch (e) {}
+        if (cam.on) this.t = setTimeout(tick, 110);
+      };
+      return tick();
+    }
     this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
     this.video.srcObject = this.stream; await this.video.play();
     if (natif()) { // iPhone : lecture des codes par Apple (Vision)
@@ -401,7 +456,7 @@ class Scanner {
     };
     tick();
   }
-  stop() { clearTimeout(this.t); if (this.stream) this.stream.getTracks().forEach(t => t.stop()); this.stream = null; }
+  stop() { clearTimeout(this.t); if (this.cam) { this.cam.stop(); this.cam = null; } if (this.stream) this.stream.getTracks().forEach(t => t.stop()); this.stream = null; }
 }
 
 window.TManifeste = { enLignes, _t: { parse, parseBordereau, parseTaches, splitAddr, prepare, Lecteur, match }, choose(it, alt) { Object.assign(it, { addr: alt.addr, street: alt.street, num: alt.num, cp: alt.cp, v: alt.v, lat: alt.lat, lon: alt.lon, outside: alt.outside, status: 'corr', alts: null }); }, Manifeste, Capteur, Scanner, parse, match, prepare };

@@ -191,10 +191,115 @@ public class VoixPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 }
 
+// MARK: - Caméra native (la caméra du navigateur interne ne marche pas de façon fiable dans l'app)
+
+import CoreImage
+
+public class CameraFluxPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureVideoDataOutputSampleBufferDelegate {
+    public let identifier = "CameraFluxPlugin"
+    public let jsName = "CameraFlux"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "frame", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "scan", returnType: CAPPluginReturnPromise)
+    ]
+    private var session: AVCaptureSession?
+    private let q = DispatchQueue(label: "casario.camera")
+    private let lock = NSLock()
+    private var last: CIImage?
+    private let ctx = CIContext()
+    private var lastCopy: CFTimeInterval = 0
+
+    @objc func start(_ call: CAPPluginCall) {
+        let go = {
+            self.q.async {
+                if self.session != nil { call.resolve(); return }
+                guard let dev = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
+                      let input = try? AVCaptureDeviceInput(device: dev) else { call.reject("camera introuvable"); return }
+                let s = AVCaptureSession()
+                s.sessionPreset = s.canSetSessionPreset(.hd1920x1080) ? .hd1920x1080 : .high
+                if s.canAddInput(input) { s.addInput(input) }
+                let out = AVCaptureVideoDataOutput()
+                out.alwaysDiscardsLateVideoFrames = true
+                out.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+                out.setSampleBufferDelegate(self, queue: self.q)
+                if s.canAddOutput(out) { s.addOutput(out) }
+                if let c = out.connection(with: .video) {
+                    if #available(iOS 17.0, *) { if c.isVideoRotationAngleSupported(90) { c.videoRotationAngle = 90 } }
+                    else if c.isVideoOrientationSupported { c.videoOrientation = .portrait }
+                }
+                if (try? dev.lockForConfiguration()) != nil {
+                    if dev.isFocusModeSupported(.continuousAutoFocus) { dev.focusMode = .continuousAutoFocus }
+                    if dev.isExposureModeSupported(.continuousAutoExposure) { dev.exposureMode = .continuousAutoExposure }
+                    if dev.isAutoFocusRangeRestrictionSupported { dev.autoFocusRangeRestriction = .near }
+                    dev.unlockForConfiguration()
+                }
+                s.startRunning()
+                self.session = s
+                call.resolve()
+            }
+        }
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized: go()
+        case .notDetermined: AVCaptureDevice.requestAccess(for: .video) { ok in if ok { go() } else { call.reject("refus") } }
+        default: call.reject("refus")
+        }
+    }
+
+    @objc func stop(_ call: CAPPluginCall) {
+        q.async {
+            self.session?.stopRunning(); self.session = nil
+            self.lock.lock(); self.last = nil; self.lock.unlock()
+            call.resolve()
+        }
+    }
+
+    public func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        let now = CACurrentMediaTime()
+        if now - lastCopy < 0.08 { return } // ~12 images/s suffisent
+        lastCopy = now
+        guard let pb = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        let img = CIImage(cvPixelBuffer: pb)
+        // copie : le tampon de la caméra est réutilisé
+        guard let cg = ctx.createCGImage(img, from: img.extent) else { return }
+        lock.lock(); last = CIImage(cgImage: cg); lock.unlock()
+    }
+
+    private func current() -> CIImage? { lock.lock(); defer { lock.unlock() }; return last }
+
+    /// Dernière image de la caméra en JPEG, largeur demandée (aperçu ou photo pleine taille)
+    @objc func frame(_ call: CAPPluginCall) {
+        let w = CGFloat(call.getInt("w") ?? 480), qual = CGFloat(call.getDouble("q") ?? 0.6)
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard let img = self.current() else { call.resolve(["image": ""]); return }
+            let k = min(1, w / img.extent.width)
+            let small = k < 1 ? img.transformed(by: CGAffineTransform(scaleX: k, y: k)) : img
+            guard let cs = CGColorSpace(name: CGColorSpace.sRGB),
+                  let data = self.ctx.jpegRepresentation(of: small, colorSpace: cs, options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: qual]) else {
+                call.resolve(["image": ""]); return
+            }
+            call.resolve(["image": "data:image/jpeg;base64," + data.base64EncodedString(), "w": Int(small.extent.width), "h": Int(small.extent.height)])
+        }
+    }
+
+    /// Codes-barres sur l'image en cours (scanner de colis)
+    @objc func scan(_ call: CAPPluginCall) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard let img = self.current(), let cg = self.ctx.createCGImage(img, from: img.extent) else { call.resolve(["codes": []]); return }
+            let req = VNDetectBarcodesRequest()
+            try? VNImageRequestHandler(cgImage: cg, orientation: .up, options: [:]).perform([req])
+            let obs = req.results ?? []
+            call.resolve(["codes": obs.compactMap { $0.payloadStringValue }])
+        }
+    }
+}
+
 /// Écran principal de Capacitor, avec nos plugins maison enregistrés
 class CasarioViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(LectureTextePlugin())
         bridge?.registerPluginInstance(VoixPlugin())
+        bridge?.registerPluginInstance(CameraFluxPlugin())
     }
 }

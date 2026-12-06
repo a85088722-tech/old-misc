@@ -1405,11 +1405,11 @@ function mfUpdate(){const st=$('#mfStat');if(!st||!MF)return;const L=MF.lecteur,
  const nDoubt=items.filter(it=>it.status==='doute').length+MF.bad.length;
  $('#mfAct').innerHTML=(aiOn()&&nDoubt?`<button class="btn sec" data-act="mfai" id="mfaiB">${ic.spark} Corriger ${nDoubt} adresse${nDoubt>1?'s':''} avec l'IA</button>`:'')+(items.length?`<button class="btn" data-act="mfreplace">Remplacer la tournée (${items.length} arrêt${items.length>1?'s':''})</button><button class="btn sec" data-act="mfadd">Ajouter à la tournée actuelle</button>`:'')}
 async function mfCamera(){const box=$('#mfCam'),b=$('#mfCamB');if(CAP){CAP.stop();CAP=null;box.style.display='none';b.innerHTML=`${ic.cam} Caméra auto`;return}
- if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('#mfErr').innerHTML='<div class="scanres" style="color:#ffb547">Caméra indisponible ici : utilise « Choisir des photos ».</div>';return}
+ if(!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform())&&(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)){$('#mfErr').innerHTML='<div class="scanres" style="color:#ffb547">Caméra indisponible ici : utilise « Choisir des photos ».</div>';return}
  box.style.display='block';b.innerHTML=`${ic.sq} Arrêter`;
  const hint=$('#mfHint');let flash=0;
  CAP=new TManifeste.Capteur($('#mfV'),v=>{MF.add(v)},k=>{if(!hint)return;if(k==='shot'){flash=6;hint.className='mfhint shot';hint.textContent=`Écran ${MF.photos} capté ✓ · fais défiler`}else if(flash>0){flash--}else{hint.className='mfhint';hint.textContent=k==='move'?'Ne bouge plus…':k==='same'?'Fais défiler pour l\'écran suivant':'Capture…'}});
- try{await CAP.start()}catch(e){CAP=null;box.style.display='none';b.innerHTML=`${ic.cam} Caméra auto`;$('#mfStat').insertAdjacentHTML('afterbegin','<span style="color:#ffb547">La caméra est bloquée ici (elle marchera dans l\'app installée). Utilise « Choisir des photos » ou l\'exemple.</span>')}}
+ try{await CAP.start()}catch(e){CAP=null;box.style.display='none';b.innerHTML=`${ic.cam} Caméra auto`;$('#mfStat').insertAdjacentHTML('afterbegin','<span style="color:#ffb547">'+(/refus/.test(String(e&&e.message||e))?'Casario n\'a pas accès à la caméra : Réglages > Casario > Caméra, puis réessaie.':'La caméra ne démarre pas ici. Utilise « Choisir des photos ».')+'</span>')}}
 function mfLoadImg(src){return new Promise((ok,ko)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=ko;im.src=src})}
 function mfApply(replace){const items=MF.list();if(!items.length)return;
  const type=n=>/pharma/i.test(n)?'Pharmacie':/repos|cabinet|clinique|h[oô]pital|centre|m[ée]dical|cbmi|sprl|\bsrl\b|\bsa\b|\bbv\b|soci[ée]t[ée]|entreprise|garage/i.test(n)?'Entreprise':/boulang|boucher|magasin|shop|restaurant|caf[ée]|librairie|commerce/i.test(n)?'Commerce':'Particulier';
@@ -1432,7 +1432,7 @@ function viewScan(){const n=S.stops.reduce((a,s)=>a+((s.parcels||[]).length),0);
 async function scCamera(){const box=$('#scCam'),b=$('#scB');if(SCN){SCN.stop();SCN=null;box.style.display='none';b.innerHTML=`${ic.bar} Scanner avec la caméra`;return}
  box.style.display='block';b.innerHTML=`${ic.sq} Arrêter`;
  SCN=new TManifeste.Scanner($('#scV'),code=>{sfx('scan');$('#scIn').value=code;scanResult(code);if(findParcel(code)){SCN.stop();SCN=null;box.style.display='none';b.innerHTML=`${ic.bar} Scanner un autre colis`}});
- try{await SCN.start()}catch(e){SCN=null;box.style.display='none';b.innerHTML=`${ic.bar} Scanner avec la caméra`;$('#scR').innerHTML='<div class="scanres mut">La caméra est bloquée ici (elle marchera dans l\'app installée). Tape le numéro en attendant.</div>'}}
+ try{await SCN.start()}catch(e){SCN=null;box.style.display='none';b.innerHTML=`${ic.bar} Scanner avec la caméra`;$('#scR').innerHTML='<div class="scanres mut">'+(/refus/.test(String(e&&e.message||e))?'Casario n\'a pas accès à la caméra : Réglages > Casario > Caméra.':'La caméra ne démarre pas ici.')+' Tape le numéro en attendant.</div>'}}
 function zoneGrid(f){f=(f||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
  // sans filtre : tes codes + ceux de ta province (toute la Belgique quand tu tapes)
  const hz=M.home||[],nzf=c=>c.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
