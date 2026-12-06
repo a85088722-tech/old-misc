@@ -1029,7 +1029,7 @@ function prevPoint(stop){const i=stop.dep?S.order.length:S.order.indexOf(stop.id
 function startNav(stop){
  if(!stop){S.view='map';return render()}
  try{window.speechSynthesis&&speechSynthesis.speak(new SpeechSynthesisUtterance(''))}catch(e){}audioOn();wakeOn();NAV.radSaid={};NAV.over=false;
- NAV.walk=false;NAV.lwT=0;NAV.lwS=null;NAV.target=stop;if(!stop.dep&&stop.status==='todo'&&stop.t0==null)stop.t0=nowMin();NAV.open=false;NAV.userSheet=false;NAV.more=false;NAV.spoken={};NAV.off=0;NAV.follow=true;NAV.arrived=false;S.view='nav';S.running=true;ov='';render();
+ NAV.walk=false;NAV.lwT=0;NAV.lwS=null;NAV.target=stop;if(!stop.dep&&stop.status==='todo'&&stop.t0==null){stop.t0=nowMin();if(AUTO.id!==stop.id)autoArm(stop)}NAV.open=false;NAV.userSheet=false;NAV.more=false;NAV.spoken={};NAV.off=0;NAV.follow=true;NAV.arrived=false;S.view='nav';S.running=true;ov='';render();
  if(!GRAPH){NAV.msg='Chargement du réseau routier…';navDom();routeur.load().then(()=>{if(S.view==='nav'&&NAV.target===stop)startNav(stop)});return}
  const from=NAV.mode==='gps'&&NAV.lastPos?{u:NAV.lastPos.u,v:NAV.lastPos.v,avoidFast:false}:prevPoint(stop);
  planNav(from,true);
@@ -1054,7 +1054,7 @@ function positioning(){
   NAV.watch=navigator.geolocation.watchPosition(onFix,()=>{NAV.denied=true;if(NAV.mode!=='sim')startSim('GPS indisponible')},{enableHighAccuracy:true,maximumAge:1000,timeout:20000});
   clearTimeout(NAV.wt);NAV.wt=setTimeout(()=>{if(NAV.mode==='wait')startSim('Pas encore de signal GPS')},5000)}
  else startSim('Simulation')}
-function onFix(p){const lat=p.coords.latitude,lon=p.coords.longitude;HERE={lat,lon,t:Date.now()};
+function onFix(p){const lat=p.coords.latitude,lon=p.coords.longitude;HERE={lat,lon,t:Date.now()};try{autoTrack(lat,lon,p.coords.speed!=null&&p.coords.speed>=0?p.coords.speed*3.6:0)}catch(e){}
  if(!M.inMap(lat,lon)){if(NAV.mode!=='sim')startSim('Tu es hors de la carte (Belgique)');NAV.outside=true;return}
  NAV.outside=false;const pos={u:M.lon2u(lon),v:M.lat2v(lat)};const kmh=p.coords.speed!=null&&p.coords.speed>=0?p.coords.speed*3.6:null;
  let h=p.coords.heading!=null&&!isNaN(p.coords.heading)&&kmh>4?p.coords.heading:null;
@@ -1079,13 +1079,29 @@ function navTick(pos,h,kmh,real){const r=NAV.route;if(!r)return;let snapD=0;
  NAV.pos=pos;NAV.kmh=kmh;if(h!=null){let d=((h-NAV.hs+540)%360)-180;NAV.hs=(NAV.hs+d*(real?.5:.35)+360)%360}
  while(NAV.idx<r.man.length-1&&r.man[NAV.idx].at<=NAV.along+3)NAV.idx++;
  const m=r.man[NAV.idx],d=m.at-NAV.along,sp=NAV.spoken,key=NAV.idx;
- if(m.type==='arrive'){if(d<=180&&d>40&&!sp[key+'m']){sp[key+'m']=1;say(`Votre arrêt est dans ${Math.min(150,Math.max(50,Math.round(d/50)*50))} mètres${r.side?', sur votre '+r.side:''}`)}if(d<=22&&!NAV.arrived){NAV.arrived=true;if(NAV.target&&!NAV.target.dep&&NAV.target.arr==null&&NAV.mode!=='sim'){NAV.target.arr=nowMin();save()}say(`Vous êtes arrivé. ${NAV.target.name}${(()=>{if(NAV.target.dep)return '';const g=walkGroup(NAV.target);return g?`. Gare-toi, ${g} arrêt${g>1?'s':''} suivant${g>1?'s':''} à pied`:''})()}`);if(NAV.mode==='sim')NAV.simPause=true}}
+ if(m.type==='arrive'){if(d<=180&&d>40&&!sp[key+'m']){sp[key+'m']=1;say(`Votre arrêt est dans ${Math.min(150,Math.max(50,Math.round(d/50)*50))} mètres${r.side?', sur votre '+r.side:''}`)}if(d<=22&&!NAV.arrived)navArrive()}
  else{if(d<=650&&d>350&&kmh>60&&!sp[key+'f']){sp[key+'f']=1;say(`Dans ${Math.round(d/100)*100} mètres, ${M.manText(m)}`)}
   if(d<=220&&d>55&&!sp[key+'m']){sp[key+'m']=1;say(`Dans ${Math.round(d/50)*50||50} mètres, ${M.manText(m)}`)}
   if(d<=45&&!sp[key+'n']){sp[key+'n']=1;sp[key+'m']=1;say(M.manText(m))}}
  if(real){NAV.fixT=performance.now();NAV.fixAlong=NAV.along;NAV.fixKmh=kmh||0;NAV.onRoute=snapD<=30;startSmooth();navDom();return}
  carte.me={u:pos.u,v:pos.v,h:NAV.hs,nav:true,acc:0};
  follow(false);navDom()}
+/* ---------- automatique : départ détecté quand tu bouges, arrivée quand tu es sur place, enchaînement après « Réussi » ---------- */
+function navArrive(){if(NAV.arrived||!NAV.target)return;NAV.arrived=true;const t=NAV.target;
+ if(!t.dep&&NAV.mode!=='sim'){if(t.arr==null){t.arr=nowMin();t.arrAuto=true}if(t.t0==null&&AUTO.id===t.id)t.t0=AUTO.t;save()}
+ say(`Vous êtes arrivé. ${t.name}${(()=>{if(t.dep)return '';const g=walkGroup(t);return g?`. Gare-toi, ${g} arrêt${g>1?'s':''} suivant${g>1?'s':''} à pied`:''})()}`);if(NAV.mode==='sim')NAV.simPause=true;if(S.view==='nav')navDom()}
+const AUTO={id:null,from:null,t:null,moved:false,slow:0};
+function autoOn(){return S.autoEt!==false}
+function autoArm(next){if(!next||next.dep){AUTO.id=null;return}AUTO.id=next.id;AUTO.from=HERE&&Date.now()-HERE.t<120000?{lat:HERE.lat,lon:HERE.lon}:null;AUTO.t=nowMin();AUTO.moved=false;AUTO.slow=0}
+function autoTrack(lat,lon,kmh){if(!autoOn()||!S.running||S.day!==TODAY)return;const here={lat,lon};
+ const s=NAV.target&&S.view==='nav'&&!NAV.target.dep?NAV.target:nextTodo();if(!s||s.dep||s.status!=='todo'||s.lat==null)return;
+ // départ : on note l'heure quand tu quittes vraiment l'arrêt précédent (plus de 60 m ou plus de 10 km/h)
+ if(AUTO.id===s.id&&!AUTO.moved){if(!AUTO.from)AUTO.from=here;if(hav(AUTO.from,here)*1000>60||kmh>10){AUTO.moved=true;if(s.arr==null){s.t0=nowMin();s.t0Auto=true;save()}}}
+ // arrivée : à moins de 30 m, ou à moins de 70 m à l'arrêt (moins de 5 km/h pendant 8 s)
+ const dm=hav(here,s)*1000;if(s.arr!=null)return;
+ if(kmh<5&&dm<=70)AUTO.slow++;else AUTO.slow=0;
+ if(dm<=30||AUTO.slow>=8){if(S.view==='nav'&&NAV.target===s){navArrive();return}
+  s.arr=nowMin();s.arrAuto=true;if(s.t0==null&&AUTO.id===s.id)s.t0=AUTO.t;save();sfx('arrive');if(S.view==='map')render()}}
 /* GPS fluide : entre deux positions GPS (1 par seconde), la flèche avance sur le tracé à ta vitesse, 60 fois par seconde */
 function routePt(r,along){let lo=0,hi=r.cum.length-1;along=Math.max(0,Math.min(r.len,along));while(hi-lo>1){const m=(lo+hi)>>1;if(r.cum[m]<=along)lo=m;else hi=m}
  const a=r.pts[lo],b=r.pts[Math.min(lo+1,r.pts.length-1)],seg=(r.cum[lo+1]-r.cum[lo])||1,t=Math.max(0,Math.min(1,(along-r.cum[lo])/seg));return{u:a[0]+(b[0]-a[0])*t,v:a[1]+(b[1]-a[1])*t,h:Math.atan2(b[0]-a[0],-(b[1]-a[1]))*180/Math.PI}}
@@ -1216,7 +1232,7 @@ function viewIA(){return `<div class="page"><div class="ph"><button class="rbtn"
  <button class="btn" data-act="aisave">Enregistrer et tester</button><div id="aires" class="mut" style="margin-top:10px;text-align:center">${S.aiModel?`Modèle utilisé : ${esc(S.aiModel)}`:''}</div>
  ${aiOn()?`<button class="btn sec" style="color:#ffb547" data-act="aioff">Désactiver la recherche IA</button>`:''}
  <div class="box" style="padding:4px 16px 14px;font-size:14px;line-height:1.5;margin-top:22px"><p><b>Où trouver la clé ?</b> Sur aistudio.google.com → « Get API key » → « Create API key ». L'app essaie d'abord l'API Gemini, puis Vertex AI si besoin.</p><p>La clé reste uniquement dans ce téléphone : elle n'est pas dans le code de l'app et personne d'autre ne la voit. Si tu installes Casario sur le téléphone d'un chauffeur, il faudra la saisir aussi chez lui.</p></div></div>`}
-function keepSet(){const K={};for(const k of ['cb','hist','zones','mode','mapStyle','mute','veh','perRow','depot','theme','aiKey','aiModel','aiKind','aiUrl','plate','start','per','v3','sheet','navDark','acct','radars','spAlert','spTol','radOn','retDep','drive','mem','avoid','pause','sideOn','radImp','navView','navZoom','navLight','ttKey','ttOn','book','cal2','lrn','ai','bil'])if(S[k]!==undefined)K[k]=S[k];return K}
+function keepSet(){const K={};for(const k of ['cb','hist','zones','mode','mapStyle','mute','veh','perRow','depot','theme','aiKey','aiModel','aiKind','aiUrl','plate','start','per','v3','sheet','navDark','acct','radars','spAlert','spTol','radOn','retDep','drive','mem','avoid','pause','sideOn','radImp','navView','navZoom','navLight','ttKey','ttOn','book','cal2','lrn','ai','bil','autoEt'])if(S[k]!==undefined)K[k]=S[k];return K}
 const nowHM=()=>{const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
 function punch(){if(!S.punch||S.punch.day!==TODAY)S.punch={day:TODAY};return S.punch}
 const PT=[['triage','Début du triage','Tri des colis au dépôt'],['charge','Début du chargement','Chargement de la camionnette'],['depart','Départ de la tournée','Sert d\'heure de départ pour calculer la tournée'],['retour','Retour au dépôt','Fin réelle de la journée']];
@@ -1253,7 +1269,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-mfbook]');
 function bookLine(s){if(s.dep||!s.name||s.name===s.addr||s.lat==null)return '';const e=S.book&&S.book[bkey(s.name)+'|'+s.cp];
  return e&&e.addr===s.addr?`<div class="etl"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg> Dans ton carnet d'adresses</div>`:`<div class="etl"><button class="lnk" data-badd="${s.id}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg> ${e?'Mettre à jour':'Ajouter à'} mon carnet d'adresses</button></div>`}
 function etapes(s){if(s.dep)return '';const d=(a,b)=>a!=null&&b!=null?` · ${Math.max(0,Math.round(b-a))} min`:'';
- const b=(k,ic,lab,hint)=>`<button class="et${s[k]!=null?' on':''}" data-et="${k}" data-id="${s.id}">${ic}<span><b>${lab}</b><small>${s[k]!=null?fmt(s[k]):hint}</small></span></button>`;
+ const b=(k,ic,lab,hint)=>`<button class="et${s[k]!=null?' on':''}" data-et="${k}" data-id="${s.id}">${ic}<span><b>${lab}</b><small>${s[k]!=null?fmt(s[k])+(s[k+'Auto']?' · auto':''):hint}</small></span></button>`;
  return `<div class="ets">${b('t0',ET_IC.go,'Début du trajet','Au départ')}${b('arr',ET_IC.pin,'Arrivé','Sur place')}</div>`+
   (s.t0!=null||s.arr!=null||s.at!=null?`<div class="etl">${s.t0!=null?`Départ ${fmt(s.t0)}`:''}${s.arr!=null?`${s.t0!=null?' → ':''}Arrivé ${fmt(s.arr)}${d(s.t0,s.arr)}`:''}${s.at!=null&&s.status!=='todo'?`${s.t0!=null||s.arr!=null?' → ':''}${s.status==='ok'?'Livré':'Échec'} ${fmt(s.at)}${d(s.arr,s.at)}`:''}</div>`:'')}
 function stopPanel(s){const n=num(s.id),N=S.order.length;
@@ -1294,7 +1310,7 @@ function ohNote(){const n=S.stops.filter(s=>OW(s)).length;if(!S.stops.length)ret
 function viewOptions(){return `<div class="page"><div class="ph"><button class="fab" style="margin:0;background:var(--card2)" data-go="${S.running&&NAV.target&&NAV.route?'nav':'map'}" aria-label="Retour">${ic.back}</button><h2>Options de calcul</h2></div>
  <div class="mut">L'ordre se recalcule dès que tu choisis. La tournée se termine toujours au dépôt.</div>
  <div class="box">${MODES.map((m,i)=>`<button class="opt ${S.mode===m[0]?'on':''}" data-mode="${m[0]}"><span class="radio"></span><span><b>${m[1]}</b><p>${m[2]}</p></span><span class="gz">${i===0?ic.swap:ic.doc}</span></button>`).join('')}</div>
- <h3 style="margin-top:22px">Sens de la tournée</h3><div class="box"><div class="field">Ordre des arrêts<div class="seg2"><button class="${!S.rev?'on':''}" ${S.rev?'data-act="rev"':''}>Normal</button><button class="${S.rev?'on':''}" ${!S.rev?'data-act="rev"':''}>Inversé</button></div></div><div class="field">Fin de tournée<div class="seg2"><button class="${S.retDep!==false?'on':''}" data-vr="rt1">Dépôt</button><button class="${S.retDep===false?'on':''}" data-vr="rt0">Dernier arrêt</button></div></div><div class="sample" style="margin:6px 4px 0">Inversé : le dernier arrêt devient le premier (17, 16, 15…). « Dernier arrêt » : sans retour au dépôt, l'app commence par le plus proche et finit au plus loin.</div></div>
+ <h3 style="margin-top:22px">Sens de la tournée</h3><div class="box"><div class="field">Ordre des arrêts<div class="seg2"><button class="${!S.rev?'on':''}" ${S.rev?'data-act="rev"':''}>Normal</button><button class="${S.rev?'on':''}" ${!S.rev?'data-act="rev"':''}>Inversé</button></div></div><div class="field"><span>Étapes automatiques<small class="mut" style="display:block;font-size:12px">Départ, arrivée et GPS suivant sans appuyer</small></span><div class="seg2"><button class="${S.autoEt!==false?'on':''}" data-vr="ae1">Oui</button><button class="${S.autoEt===false?'on':''}" data-vr="ae0">Non</button></div></div><div class="field">Fin de tournée<div class="seg2"><button class="${S.retDep!==false?'on':''}" data-vr="rt1">Dépôt</button><button class="${S.retDep===false?'on':''}" data-vr="rt0">Dernier arrêt</button></div></div><div class="sample" style="margin:6px 4px 0">Inversé : le dernier arrêt devient le premier (17, 16, 15…). « Dernier arrêt » : sans retour au dépôt, l'app commence par le plus proche et finit au plus loin.</div></div>
  <h3 style="margin-top:22px">Ta journée</h3><div class="box"><label class="field">Heure de départ<input type="time" id="st" value="${S.start}"></label><button class="field" style="width:100%;text-align:left" data-go="veh"><span>Véhicule</span><b>${VEH[S.veh.t][0]} ›</b></button><label class="field">Temps par arrêt (min)<input type="number" id="per" min="1" max="20" value="${S.per}"></label></div>
  <h3 style="margin-top:22px">Affichage</h3><div class="box"><div class="field">Couleurs pour daltoniens<div class="seg2"><button class="${S.cb?'on':''}" data-cbset="1">Oui</button><button class="${!S.cb?'on':''}" data-cbset="0">Non</button></div></div><div class="field">Apparence<div class="seg2">${[['clair','Clair'],['sombre','Sombre'],['auto','Auto']].map(([k,l])=>`<button class="${S.theme===k?'on':''}" data-thm="${k}">${l}</button>`).join('')}</div></div><div class="field">Voix du GPS<div class="seg2"><button class="${!S.mute?'on':''}" data-voice="1">Oui</button><button class="${S.mute?'on':''}" data-voice="0">Non</button></div></div></div>
  <button class="btn" data-act="applyopt">Recalculer la tournée</button><div class="sample">Chaque arrêt garde ses horaires dans sa fiche.</div></div>`}
@@ -1477,7 +1493,8 @@ function openStop(id){if(id===-1)return;ov=stopPanel(byId(id));render()}
 function afterDone(s){ov='';if(s.status!=='todo')learn(s);sfx(s.status==='ok'?'ok':s.status==='ko'?'ko':'');if(s.status==='ok')bookSave(s);
  toast=null;
  clearTimeout(afterDone.t);afterDone.t=setTimeout(()=>{toast=null;$('#ovl').innerHTML=ov},6000);
- if(S.view==='nav'||NAV.walk){const n=nextTodo();if(n&&near(s,n)){return walkTo(n,s)}NAV.walk=false;if(n){$('#ovl').innerHTML=toast||'';return startNav(n)}if(S.retDep!==false){$('#ovl').innerHTML=toast||'';say('Dernier arrêt terminé. Retour au dépôt');return startNav(depStop())}S.view='map'}
+ {const n=nextTodo();if(n&&!near(s,n))autoArm(n)}
+ if(S.view==='nav'||NAV.walk||(S.running&&autoOn()&&S.view==='map'&&s.status!=='todo')){const n=nextTodo();if(n&&near(s,n)){return walkTo(n,s)}NAV.walk=false;if(n){$('#ovl').innerHTML=toast||'';return startNav(n)}if(S.retDep!==false){$('#ovl').innerHTML=toast||'';say('Dernier arrêt terminé. Retour au dépôt');return startNav(depStop())}S.view='map'}
  render()}
 document.addEventListener('click',e=>{const t=e.target.closest('[data-act],[data-go],[data-open],[data-mode],[data-zone],[data-per],[data-close],[data-add],[data-style],[data-voice],[data-veh],[data-help],[data-gab],[data-gset],[data-gdef],[data-ld],[data-mfq],[data-mfdel],[data-mfbad],[data-mfalt],[data-dep],[data-thm],[data-ptnow],[data-cbset]');if(!t)return;
  if(t.dataset.close&&e.target!==t)return;
@@ -1949,7 +1966,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-ea]');if(!
 /* ===== ma position sur la carte ===== */
 let MYPOS=null,MYW=null;
 function myPosStart(){if(MYW!=null||!navigator.geolocation)return;
- MYW=navigator.geolocation.watchPosition(p=>{const c=p.coords;HERE={lat:c.latitude,lon:c.longitude,t:Date.now()};MYPOS={u:M.lon2u(c.longitude),v:M.lat2v(c.latitude),h:c.heading!=null&&!isNaN(c.heading)&&(c.speed||0)>1?c.heading:null,acc:c.accuracy||0,t:Date.now()};
+ MYW=navigator.geolocation.watchPosition(p=>{const c=p.coords;HERE={lat:c.latitude,lon:c.longitude,t:Date.now()};if(S.view!=='nav')try{autoTrack(c.latitude,c.longitude,c.speed!=null&&c.speed>=0?c.speed*3.6:0)}catch(e){}MYPOS={u:M.lon2u(c.longitude),v:M.lat2v(c.latitude),h:c.heading!=null&&!isNaN(c.heading)&&(c.speed||0)>1?c.heading:null,acc:c.accuracy||0,t:Date.now()};
   if(S.view!=='nav'&&!(NAV.mode==='gps'&&NAV.lastPos)){carte.me={...MYPOS,nav:false};carte.redraw()}},()=>{MYW=null},{enableHighAccuracy:true,maximumAge:3000,timeout:30000})}
 const meNow=()=>NAV.lastPos&&NAV.mode==='gps'?{...NAV.lastPos,nav:false}:MYPOS?{...MYPOS,nav:false}:null;
 document.addEventListener('click',e=>{const t=e.target.closest('[data-me]');if(!t)return;myPosStart();
@@ -2111,7 +2128,7 @@ function viewVitesse(){const t=S.spTol??3;return `<div class="page"><div class="
  <div class="sample">Importe une liste de radars (fichier CSV, GPX, KML ou JSON avec les coordonnées) : seuls ceux de ta zone sont gardés. Tu peux aussi appuyer sur « Radar » pendant le GPS quand tu passes devant un radar : il est enregistré avec ton sens de circulation. Tu es prévenu à 500 m. Radars tronçons : alerte à l’entrée, puis ta vitesse moyenne s’affiche jusqu’à la sortie. Les limites de vitesse viennent d’OpenStreetMap : sur certaines petites rues elles ne sont pas connues, le panneau ne s’affiche alors pas.</div></div>`}
 document.addEventListener('click',e=>{const t=e.target.closest('[data-vr]');if(!t)return;const a=t.dataset.vr;
  if(a==='sp1')S.spAlert=true;else if(a==='sp0')S.spAlert=false;else if(a.startsWith('tol'))S.spTol=+a.slice(3);
- else if(a==='rd1')S.radOn=true;else if(a==='rd0')S.radOn=false;else if(a==='rt1'||a==='rt0'){S.retDep=a==='rt1';LEGS={};if(!S.running||S.view==='options')optimize()}
+ else if(a==='rd1')S.radOn=true;else if(a==='rd0')S.radOn=false;else if(a==='ae1'||a==='ae0'){S.autoEt=a==='ae1'}else if(a==='rt1'||a==='rt0'){S.retDep=a==='rt1';LEGS={};if(!S.running||S.view==='options')optimize()}
  else if(a==='sd1'||a==='sd0'){S.sideOn=a==='sd1';routeur.sideOn=S.sideOn;LEGS={}}else if(a==='dr1')S.drive=true;else if(a==='dr0')S.drive=false;
  else if(a==='radclr'){if(!confirm('Effacer tous les radars que tu as signalés ?'))return;S.radars=[]}
  else if(a==='impclr'){if(!confirm('Effacer tous les radars importés ?'))return;S.radImp=[]}
