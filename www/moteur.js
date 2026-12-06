@@ -118,10 +118,10 @@ const STY = {
     txt: '#4e5661', halo: '#ffffff', place: '#262b31', route: '#1a84ff', routeC: '#0c4f9e', done: '#a3a9b1' }
 };
 /* GPS « Couleur » : carte claire et douce, itinéraire bleu-violet ; et sa version de nuit */
-STY.couleur = { ...STY.jour, bg: '#eef1fb', 3: '#e8ebf7', 4: '#e4e7f2', 2: '#d9ecdf', 1: '#cfe5d6', 0: '#c6dcf7', 10: '#b3d0f3', 11: '#c6dcf7', bld: '#e2e6f4', bldS: '#ccd2e6', rail: '#b9bed3',
-  road: { 20: ['#d9dbfd', '#9ea2e8'], 21: ['#e3e5fd', '#aeb2ea'], 22: ['#ffffff', '#c3c7e6'], 23: ['#ffffff', '#ccd0e6'], 24: ['#ffffff', '#d3d7ea'], 25: ['#ffffff', '#d7dbec'], 26: ['#ffffff', '#dcdfee'], 27: ['#e6e8f3', null], 28: ['#e3e6f1', null] },
-  txt: '#5b6380', place: '#2a2f45', route: '#5b5ff6', routeC: '#2c2fb0', done: '#b9bed3' };
-STY.couleurN = { ...STY.nuit, bg: '#141826', bld: '#1c2132', bldS: '#272d42', route: '#7b7ff8', routeC: '#23246e', done: '#4a5068' };
+STY.couleur = { ...STY.jour, bg: '#eef0f3', 3: '#e8ebef', 4: '#e4e7ec', 2: '#d8eadc', 1: '#cfe4d4', 0: '#c4d9f2', 10: '#b2cdee', 11: '#c4d9f2', bld: '#e1e4ea', bldS: '#cdd2da', rail: '#b5bcc8',
+  road: { 20: ['#d7dfee', '#9aa8c2'], 21: ['#e2e8f2', '#adb8cc'], 22: ['#ffffff', '#c6cdd9'], 23: ['#ffffff', '#ccd2dd'], 24: ['#ffffff', '#d3d8e1'], 25: ['#ffffff', '#d7dce4'], 26: ['#ffffff', '#dcdfe6'], 27: ['#e6e9ee', null], 28: ['#e3e6eb', null] },
+  txt: '#4a5a72', place: '#0b1b33', route: '#1f5eff', routeC: '#0b3bb3', done: '#b5bcc8' };
+STY.couleurN = { ...STY.nuit, bg: '#0e1626', bld: '#172235', bldS: '#22304a', route: '#3d7bff', routeC: '#0b2a6e', done: '#4a5a72' };
 STY.sat = { bg: '#1c2024', bld: '#0000', bldS: '#0000', rail: '#ffffff55', 10: '#0000', 11: '#0000',
   road: { 20: ['#f7c35fdd', null], 21: ['#f7d27fcc', null], 22: ['#ffffffcc', null], 23: ['#ffffffb8', null], 24: ['#ffffffa8', null], 25: ['#ffffff90', null], 26: ['#ffffff70', null], 27: ['#ffffff50', null], 28: ['#ffffff45', null] },
   txt: '#ffffff', halo: '#000000b0', place: '#ffffff', route: '#1a84ff', routeC: '#0a3d7a', done: '#c9cdd3' };
@@ -422,7 +422,7 @@ class Carte {
     if (m.acc) { const r = m.acc / MPU * this.s; if (r > 14) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = '#34b4ff22'; ctx.fill(); } }
     ctx.save(); ctx.translate(x, y); ctx.rotate((m.h || 0) * Math.PI / 180 + this.rot);
     if (m.nav) { // flèche ronde : halo violet, anneau blanc, disque violet, flèche blanche
-      const vio = (STY[this.style] || {}).route || '#5b5ff6';
+      const vio = (STY[this.style] || {}).route || '#1f5eff';
       ctx.beginPath(); ctx.arc(0, 0, 30, 0, 7); ctx.fillStyle = vio + '2e'; ctx.fill();
       ctx.shadowColor = '#0004'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
       ctx.beginPath(); ctx.arc(0, 0, 21, 0, 7); ctx.fillStyle = '#fff'; ctx.fill();
