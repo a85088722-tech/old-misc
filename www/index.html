@@ -1260,13 +1260,17 @@ const NAVVIEWS=[['3d','3D','Perspective, la route devant toi'],['2d','2D','Ta di
 function navZ(kmh){const z=kmh>75?15.6:kmh>45?16.4:17.1;return z+({proche:.8,loin:-1.1}[S.navZoom]||0)+(S.navView==='3d'?.6:0)}
 function navAnchor(){if(S.drive){const b=document.querySelector('.dv-bot'),H=carte.H||844,bh=b?b.offsetHeight+20:280;const y=Math.min(.8,(H-bh-(S.navView==='3d'?70:120))/H);return [.5,S.navView==='3d'?y:Math.min(y,.6)]}const H=carte.H||innerHeight,c=document.getElementById('nvT'),sh=document.getElementById('nvSh');
  const top=c?c.getBoundingClientRect().bottom+10:150,bot=sh?sh.getBoundingClientRect().top-70:H*.65;
- if(bot-top<120)return [.5,.5];const y=top+(bot-top)*(S.navView==='3d'?.62:.5);return [.5,Math.max(.3,Math.min(.75,y/H))]}
+ if(bot-top<120)return [.5,S.navView==='3d'?.85:.5];const y=top+(bot-top)*(S.navView==='3d'?.62:.5);
+ if(S.navView==='3d'){/* carte inclinée : le point d'écran voulu, ramené sur la carte penchée (42°, perspective 1400 px depuis le bas) */
+  const a=document.getElementById('app').getBoundingClientRect(),u=a.bottom-y,th=42*Math.PI/180,P=1400,den=Math.cos(th)*P-u*Math.sin(th);
+  if(den<=0)return [.5,.85];const d=u*P/den;return [.5,Math.max(.5,Math.min(.97,(H-d)/H))]}
+ return [.5,Math.max(.3,Math.min(.75,y/H))]}
 function navStyle(){let m=S.navLight||(S.navDark?'nuit':'jour');if(m==='auto'){const hh=new Date().getHours();m=hh>=7&&hh<18?'jour':'nuit'}return m==='nuit'?'couleurN':m==='jour'?'couleur':m}
 function navOver(D){const now=performance.now();carte.me&&(carte.me.h=carte.me.h);if(NAV.ovT&&now-NAV.ovT<3000)return carte.redraw();NAV.ovT=now;const r=NAV.route;if(!r)return carte.redraw();
  const k=idxAt(r,NAV.along||0),pts=[[D.u,D.v]];for(let i=k;i<r.pts.length;i+=Math.max(1,Math.floor((r.pts.length-k)/60)))pts.push(r.pts[i]);pts.push(r.pts[r.pts.length-1]);
  const ct=S.drive?((document.getElementById('dvTop')||{}).offsetHeight||170)+20:parseFloat(getComputedStyle(document.getElementById('app')).getPropertyValue('--ct'))||120,sh=S.drive?document.querySelector('.dv-bot'):document.getElementById('nvSh');
  carte.fit(pts,{t:ct+40,r:S.drive?28:64,l:28,b:(sh?sh.offsetHeight:140)+50},700)}
-function tiltDom(){const a=document.getElementById('app');if(!a)return;const on=S.view==='nav'&&S.navView==='3d';if(a.classList.contains('tilt')===on)return;carte.dprMax=on?1.5:3;a.classList.toggle('tilt',on);carte._resize()}
+function tiltDom(){const a=document.getElementById('app');if(!a)return;const on=S.view==='nav'&&S.navView==='3d';if(a.classList.contains('tilt')===on)return;carte.dprMax=on?1.5:3;carte.tiltK=on?1/Math.cos(42*Math.PI/180):0;a.classList.toggle('tilt',on);carte._resize()}
 function navViewsHtml(){const v=S.navView||'2d',z=S.navZoom||'normal',l=S.navLight||(S.navDark?'nuit':'jour');
  const pic={'3d':'<svg viewBox="0 0 48 36"><path d="M14 4h20l12 30H2z" fill="currentColor" opacity=".18"/><path d="M24 34V6" stroke="currentColor" stroke-width="4" stroke-linecap="round" opacity=".7"/><path d="M24 24l-5 7h10z" fill="#1a84ff"/></svg>',
   '2d':'<svg viewBox="0 0 48 36"><rect x="4" y="3" width="40" height="30" rx="5" fill="currentColor" opacity=".18"/><path d="M24 31V7" stroke="currentColor" stroke-width="4" stroke-linecap="round" opacity=".7"/><path d="M24 14l-6 8h12z" fill="#1a84ff"/></svg>',

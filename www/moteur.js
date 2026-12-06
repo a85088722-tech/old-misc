@@ -181,7 +181,7 @@ class Carte {
     let ps = ''; for (const p of this.pins || []) ps += (p.id ?? '') + (p.fill || '') + (p.txt || '') + (p.cur ? 1 : 0) + Math.round(p.u) + ',' + Math.round(p.v) + ';';
     return [this.cx.toFixed(2), this.cy.toFixed(2), this.z.toFixed(3), this.rot.toFixed(4), this.W, this.H, this.dpr, this.style, this.sat ? 1 : 0, this.anchor[0], this.anchor[1], this.T ? 1 : 0,
       this._oid(r), r ? [(r.active || []).length, (r.todo || []).length, (r.done || []).length].join('.') : '', this._oid(this.traffic), (this.traffic || []).length,
-      me ? [Math.round(me.u), Math.round(me.v), Math.round(me.h || 0), me.nav ? 1 : 0, Math.round(me.acc || 0)].join('.') : '', cams ? cams.length : 0, ps].join('|');
+      me ? [this.tiltK || 0, Math.round(me.u), Math.round(me.v), Math.round(me.h || 0), me.nav ? 1 : 0, Math.round(me.acc || 0)].join('.') : '', cams ? cams.length : 0, ps].join('|');
   }
   _resize() {
     const r = this.cv.getBoundingClientRect(), d = Math.min(this.dprMax || 3, devicePixelRatio || 1);
@@ -420,7 +420,7 @@ class Carte {
   _me() {
     const m = this.me; if (!m) return; const ctx = this.ctx, [x, y] = this.toScreen(m.u, m.v);
     if (m.acc) { const r = m.acc / MPU * this.s; if (r > 14) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = '#34b4ff22'; ctx.fill(); } }
-    ctx.save(); ctx.translate(x, y); ctx.rotate((m.h || 0) * Math.PI / 180 + this.rot);
+    ctx.save(); ctx.translate(x, y); if (this.tiltK) ctx.scale(1.35, 1.35 * this.tiltK); ctx.rotate((m.h || 0) * Math.PI / 180 + this.rot);
     if (m.nav) { // flèche ronde : halo violet, anneau blanc, disque violet, flèche blanche
       const vio = (STY[this.style] || {}).route || '#1f5eff';
       ctx.beginPath(); ctx.arc(0, 0, 40, 0, 7); ctx.fillStyle = vio + '40'; ctx.fill();
