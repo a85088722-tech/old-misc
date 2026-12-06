@@ -736,9 +736,47 @@ class Routeur {
     }
     return { best, bestEnd, gen };
   }
-  route(a, b) { // a, b : {u,v}
+  route(a, b) { // a, b : {u,v} — avec repli si l'arrêt est accroché à une voie sans accès
     this.ensure([a, b], [[a, b]]);
-    const src = this.snap(a.u, a.v, a.avoidFast !== false, a.hint), tgt = this.snap(b.u, b.v, true, b.hint);
+    let r = this._route1(a, b); if (r) return r;
+    if (b.hint) { r = this._route1(a, { ...b, hint: null }); if (r) { r.fallback = 1; return r; } }
+    const T = this.snapK(b.u, b.v, 4, 300), Sr = this.snapK(a.u, a.v, 2, 150); let n = 0;
+    for (const s0 of Sr) for (const t0 of T) { if (n++ > 6) break; r = this._route1(a, b, { src: { ...s0 }, tgt: { ...t0 } }); if (r) { r.fallback = 2; return r; } }
+    // dernier recours : sans fermetures signalées ni limites de gabarit
+    if (this.tt && (this.trF || (this.veh && (this.veh.h || this.veh.w || this.veh.heavy)))) {
+      const tt = this.tt.slice(), tb = this.tb.slice(), trF = this.trF, veh = this.veh;
+      try { this.trF = null; this.setVehicle({ ...veh, h: 0, w: 0, heavy: false }); this.veh = veh; r = this._route1(a, b); if (r) r.fallback = 3; }
+      finally { this.tt.set(tt); this.tb.set(tb); this.trF = trF; this.veh = veh; }
+      if (r) return r;
+    }
+    return null;
+  }
+  snapK(u, v, k, maxM) { // les k tronçons praticables les plus proches (un par tronçon)
+    const x = u - this.OX, y = v - this.OY, C = 1024, best = new Map();
+    if (!this.grid) return [];
+    for (let r = 0; r <= 2; r++) {
+      const cx0 = Math.floor(x / C), cy0 = Math.floor(y / C);
+      for (let cx = cx0 - r; cx <= cx0 + r; cx++) for (let cy = cy0 - r; cy <= cy0 + r; cy++) {
+        const a = this.grid.get(cx * 65536 + cy); if (!a) continue;
+        for (const i of a) {
+          if (this.tt[i] === Infinity && this.tb[i] === Infinity) continue;
+          const pts = this.segPts(i, 0); let acc = 0, tot = 0, bi = null;
+          for (let q = 1; q < pts.length; q++) tot += Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]) * MPU;
+          for (let q = 1; q < pts.length; q++) {
+            const ax = pts[q - 1][0] - this.OX, ay = pts[q - 1][1] - this.OY, bx = pts[q][0] - this.OX, by = pts[q][1] - this.OY;
+            const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy, t = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)) : 0;
+            const px = ax + t * dx, py = ay + t * dy, d = Math.hypot(x - px, y - py) * MPU, segL = Math.sqrt(L2) * MPU;
+            if (!bi || d < bi.d) bi = { seg: i, d, px: px + this.OX, py: py + this.OY, along: acc + t * segL, k: q };
+            acc += segL;
+          }
+          if (bi && bi.d <= maxM) { bi.f = tot ? bi.along / tot : 0; const o = best.get(i); if (!o || bi.d < o.d) best.set(i, bi); }
+        }
+      }
+    }
+    return [...best.values()].sort((p, q) => p.d - q.d).slice(0, k);
+  }
+  _route1(a, b, o) {
+    const src = (o && o.src) || this.snap(a.u, a.v, a.avoidFast !== false, a.hint), tgt = (o && o.tgt) || this.snap(b.u, b.v, true, b.hint);
     if (!src || !tgt) return null;
     if (a.h != null) src.h = a.h;
     { const pts = this.segPts(tgt.seg, 0), k = Math.max(1, Math.min(pts.length - 1, tgt.k || 1)), A = pts[k - 1], B = pts[k];

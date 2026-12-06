@@ -750,6 +750,7 @@ html[data-theme=light] .dl.late{color:#c76a00}html[data-theme=light] .dl.early{c
 .panel .dl{font-size:12.5px;font-weight:600;margin-left:6px}.nvp{display:block;font-size:12px}.nvp .dl{font-weight:700}
 .tdl{display:flex;align-items:center;gap:8px;margin:2px 14px 10px;padding:9px 12px;border-radius:14px;background:var(--card2);font-size:13px}.tdl .lnk{margin-left:auto}.tdl b.late{color:#ff9500}.tdl b.early{color:#38a8f0}
 html[data-theme=light] .tdl b.late{color:#c76a00}html[data-theme=light] .tdl b.early{color:#0b6fb3}
+.extnav{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.extnav a{background:rgba(255,255,255,.22);color:#fff;text-decoration:none;font-weight:700;font-size:13px;padding:7px 12px;border-radius:12px}
 </style>
 </head>
 <body>
@@ -894,7 +895,7 @@ routeur.sideOn=S.sideOn!==false;routeur.avoidKeys=(S.avoid||[]).flatMap(a=>a.key
 let GRAPH=false,MX=null,LEGS={},legBusy=false,userMoved=false,lastView='',loadMsg='Chargement de la carte…';
 carte.onPin=id=>{if(S.view!=='nav')openStop(id)};
 carte.onMove=()=>{if(S.view==='nav'){if(NAV.follow){NAV.follow=false;navDom()}}else userMoved=true};
-routeur.onGrow=()=>{if(!GRAPH)return;MX=null;LEGS={};ensureMatrix();if(!S.running)optimize();
+routeur.onGrow=()=>{if(!GRAPH)return;MX=null;LEGS={};ensureMatrix();if(!S.running)optimize();if(S.view==='nav'&&NAV.target&&!NAV.route){const st=NAV.target;planNav(NAV.mode==='gps'&&NAV.lastPos?{u:NAV.lastPos.u,v:NAV.lastPos.v,avoidFast:false}:prevPoint(st),true)}
  if(S.view==='nav'&&NAV.target){planNav(NAV.mode==='gps'&&NAV.lastPos?{u:NAV.lastPos.u,v:NAV.lastPos.v,avoidFast:false,h:NAV.hs}:NAV.pos?{u:NAV.pos.u,v:NAV.pos.v,avoidFast:false}:prevPoint(NAV.target),false,true);return}render()};
 adr.onGrow=()=>{if($('#q')&&$('#q').value)suggest();if($('#eaq'))eaSuggest();if($('#dq'))depotSuggest()};
 routeur.veh=vehParams();routeur.load().then(()=>{GRAPH=true;loadMsg='';ensureMatrix();if(!S.running)optimize();render()}).catch(e=>{loadMsg='Réseau routier indisponible : '+e.message;render()});
@@ -1045,7 +1046,7 @@ function startNav(stop){
 }
 function planNav(from,first,re){
  const r=routeur.route(from,P(NAV.target));NAV.route=r;NAV.simPause=false;NAV.along=0;NAV.k=0;NAV.idx=1;NAV.spoken={};NAV.arrived=false;
- if(!r){NAV.msg="Aucun itinéraire trouvé jusqu'à cet arrêt";navDom();return}
+ if(!r){const ld=routeur.pending&&routeur.pending.size;NAV.msg=ld?'Chargement de la carte de la zone…':"Pas d'itinéraire en voiture jusqu'à cet arrêt";NAV.noRoute=!ld;navDom();return}NAV.noRoute=false;
  NAV.msg='';carte.route={active:r.pts};carte.pins=NAV.target.dep?pinsFor().filter(p=>p.depot):pinsFor().filter(p=>p.id===NAV.target.id);
  const p=r.pts[0];NAV.pos={u:p[0],v:p[1]};NAV.h=bearAt(r,0);NAV.hs=NAV.h;
  if(first)say(`${M.manText(r.man[0])}. ${r.man[1]&&r.man[1].type!=='arrive'?'Puis, '+M.manText(r.man[1]):''}`);
@@ -1167,7 +1168,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-nv]');if(!
 function navDom(){if(S.view!=='nav')return;const r=NAV.route,s=NAV.target;const q=id=>document.getElementById(id);if(!q('nvT'))return;
  const card=q('nvT');const done=S.order.map(byId).filter(x=>x.status!=='todo').length;let etaN=null;if(r){const k0=idxAt(r,NAV.along),n0=new Date();etaN=n0.getHours()*60+n0.getMinutes()+Math.max(0,r.tcum[r.tcum.length-1]-r.tcum[k0])/60}
  const finT=etaN==null?S.end:s.dep?etaN:Math.max(S.end,etaN),mini=`<div class="mini">${done}/${S.order.length} · fin ${fmt(finT)}</div>`;
- if(!r){card.innerHTML=`<div class="ti">${ARW.droit}</div><div class="tx"><div class="s">${esc(NAV.msg||'Calcul…')}</div>${mini}</div>`;return}
+ if(!r){const t=NAV.target,ext=NAV.noRoute&&t&&t.lat!=null?`<div class="extnav"><a href="https://waze.com/ul?ll=${t.lat},${t.lon}&navigate=yes">Ouvrir dans Waze</a><a href="maps://?daddr=${t.lat},${t.lon}">Ouvrir dans Plans</a></div>`:'';card.innerHTML=`<div class="ti">${ARW.droit}</div><div class="tx"><div class="s">${esc(NAV.msg||'Calcul…')}</div>${mini}${ext}</div>`;return}
  const m=r.man[NAV.idx]||r.man[r.man.length-1],d=Math.max(0,m.at-NAV.along);
  card.className='ncard'+(NAV.arrived?' arr':'');
  const street=m.type==='rb'?`${ORDF(m.exit)} sortie${m.name?' · '+m.name:''}`:m.type==='arrive'?(s.name+' · '+s.addr):(m.name||M.manText(m));
