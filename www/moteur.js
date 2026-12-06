@@ -187,6 +187,7 @@ class Carte {
     const r = this.cv.getBoundingClientRect(), d = Math.min(this.dprMax || 3, devicePixelRatio || 1);
     this.W = this.cv.clientWidth || r.width || 360; this.H = this.cv.clientHeight || r.height || 640; this.dpr = d;
     this.cv.width = Math.round(this.W * d); this.cv.height = Math.round(this.H * d);
+    this._sig = null; this.dirty = true; // changer la taille du canvas l'efface : redessin obligatoire
     // carte inclinée (vue 3D) : les épingles sont dessinées debout sur un calque au-dessus, pas couchées sur la carte
     const tf = getComputedStyle(this.cv).transform; this.T = null;
     if (tf && tf !== 'none' && window.DOMMatrix) {
@@ -342,7 +343,7 @@ class Carte {
     };
     for (const leg of r.done || []) draw(leg, st.done, wpx * .8);
     for (const t of this.traffic || []) { // trafic en direct : orange = ralenti, gris foncé pointillé = fermé
-      if (t.closed) { ctx.setLineDash([6 / s, 5 / s]); draw(t.pts, '#2b2f36', wpx + 2); ctx.setLineDash([]); } else draw(t.pts, '#ff9500d9', wpx + 2);
+      if (t.closed) { ctx.setLineDash([5 / s, 6 / s]); draw(t.pts, '#4a5a72b3', Math.max(3, wpx * .55)); ctx.setLineDash([]); } else draw(t.pts, '#ff9500d9', wpx + 2);
     }
     for (const leg of r.todo || []) draw(leg, st.routeC, wpx + 3);
     for (const leg of r.todo || []) draw(leg, st.route, wpx);
@@ -384,7 +385,7 @@ class Carte {
   }
   _cams(ctx0, proj) { // radars : petite pastille caméra (rouge = fixe, orange = tronçon, violet = feu rouge)
     const list = typeof this.cams === 'function' ? this.cams() : this.cams; if (!list || !list.length || this.z < 12.5) return;
-    const ctx = ctx0 || this.ctx, r0 = this.z >= 15 ? 10 : this.z >= 13.5 ? 8 : 6, col = { fixe: '#d62828', troncon: '#f07b10', feu: '#8e3bd1' };
+    const ctx = ctx0 || this.ctx, r0 = this.z >= 15 ? 10 : this.z >= 13.5 ? 8 : 6, col = { fixe: '#e07a12', troncon: '#b85c00', feu: '#0b1b33' };
     const one = (u, v, t, h, fin) => {
       let [x, y] = this.toScreen(u, v), k = 1; if (proj) { [x, y, k] = proj(x, y); h = null; } else if (x < -20 || y < -20 || x > this.W + 20 || y > this.H + 20) return;
       const r = proj ? Math.max(8, r0) * k * 1.15 : r0;
@@ -420,7 +421,7 @@ class Carte {
   _me() {
     const m = this.me; if (!m) return; const ctx = this.ctx, [x, y] = this.toScreen(m.u, m.v);
     if (m.acc) { const r = m.acc / MPU * this.s; if (r > 14) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = '#34b4ff22'; ctx.fill(); } }
-    ctx.save(); ctx.translate(x, y); if (this.tiltK) ctx.scale(1.35, 1.35 * this.tiltK); ctx.rotate((m.h || 0) * Math.PI / 180 + this.rot);
+    ctx.save(); ctx.translate(x, y); if (this.tiltK && m.nav) ctx.scale(1.35, 1.35 * this.tiltK); ctx.rotate((m.h || 0) * Math.PI / 180 + this.rot);
     if (m.nav) { // flèche ronde : halo violet, anneau blanc, disque violet, flèche blanche
       const vio = (STY[this.style] || {}).route || '#1f5eff';
       ctx.beginPath(); ctx.arc(0, 0, 40, 0, 7); ctx.fillStyle = vio + '40'; ctx.fill();
@@ -430,8 +431,8 @@ class Carte {
       ctx.beginPath(); ctx.arc(0, 0, 22, 0, 7); ctx.fillStyle = vio; ctx.fill();
       ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(10, 11); ctx.lineTo(0, 5); ctx.lineTo(-10, 11); ctx.closePath(); ctx.fillStyle = '#fff'; ctx.lineJoin = 'round'; ctx.fill();
     } else {
-      ctx.beginPath(); ctx.arc(0, 0, 9, 0, 7); ctx.fillStyle = '#2f7cf6'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
-      if (m.h != null) { ctx.beginPath(); ctx.moveTo(0, -17); ctx.lineTo(6, -10); ctx.lineTo(-6, -10); ctx.fillStyle = '#2f7cf6'; ctx.fill(); }
+      ctx.shadowColor = '#0004'; ctx.shadowBlur = 6; ctx.beginPath(); ctx.arc(0, 0, 10, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.beginPath(); ctx.arc(0, 0, 7.5, 0, 7); ctx.fillStyle = '#1f5eff'; ctx.fill();
+      if (m.h != null) { ctx.beginPath(); ctx.moveTo(0, -17); ctx.lineTo(6, -10); ctx.lineTo(-6, -10); ctx.fillStyle = '#1f5eff'; ctx.fill(); }
     }
     ctx.restore();
   }
