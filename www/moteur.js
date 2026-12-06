@@ -63,7 +63,8 @@ function regionsOfPcs(pcs) { return [...new Set((pcs || []).map(regionOfPc).filt
 const POLY = new Set([0, 1, 2, 3, 4, 5]);
 const ROADS = [20, 21, 22, 23, 24, 25, 26, 27, 28];
 
-function decodeTile(buf) {
+function decodeTile(buf) { const g = decodeTileG(buf); let r; do r = g.next(); while (!r.done); return r.value; }
+function* decodeTileG(buf) { // décodage couche par couche : peut être étalé sur plusieurs images
   const u = new Uint8Array(buf); let p = 4;
   const uv = () => { let r = 0, s = 1, b; do { b = u[p++]; r += (b & 127) * s; s *= 128; } while (b & 128); return r; };
   const sv = () => { const v = uv(); return v % 2 ? -(v + 1) / 2 : v / 2; };
@@ -71,9 +72,11 @@ function decodeTile(buf) {
   const names = JSON.parse(new TextDecoder().decode(u.subarray(p, p + nl))); p += nl;
   const paths = {}, labels = [], nL = uv();
   for (let l = 0; l < nL; l++) {
-    const id = uv(), n = uv(), path = new Path2D(), closed = POLY.has(id), road = id >= 20;
+    const id = uv(), n = uv(), closed = POLY.has(id), road = id >= 20, chunks = [];
+    let path = new Path2D(); chunks.push(path);
     let cx = 0, cy = 0;
     for (let f = 0; f < n; f++) {
+      if (closed && f && f % 400 === 0) { path = new Path2D(); chunks.push(path); yield; } // paquets de 400 formes : bien plus rapide qu'une forme géante
       const ni = uv(), nr = uv(); let best = null;
       for (let r = 0; r < nr; r++) {
         const np = uv(); let px = 0, py = 0, rx = 0, ry = 0, ra = null, rl = 0;
@@ -96,7 +99,8 @@ function decodeTile(buf) {
       }
       if (best && best.l > 40) labels.push({ t: names[ni - 1], x: ox + best.x, y: oy + best.y, a: best.a, l: best.l, c: id });
     }
-    paths[id] = path;
+    paths[id] = chunks.length === 1 ? chunks[0] : chunks;
+    yield;
   }
   // un seul libellé par nom et par tuile (le plus long)
   const byName = {};
@@ -138,6 +142,7 @@ const PLACE_F = [17, 15, 13.5, 13, 12, 11.5, 11];
 const z0ok = z => z >= 8;
 /* ---------------- la carte ---------------- */
 class Carte {
+  static OID = 0;
   constructor(canvas) {
     this.cv = canvas; this.ctx = canvas.getContext('2d');
     this.cx = lon2u(4.444); this.cy = lat2v(50.411); this.z = 13; this.rot = 0;
@@ -148,13 +153,36 @@ class Carte {
     this._resize(); addEventListener('resize', () => this._resize());
     if (window.ResizeObserver) new ResizeObserver(() => this._resize()).observe(canvas);
     this._gestures();
-    loadMeta().then(() => this.redraw()).catch(e => (this.err = e.message));
-    getBuf('overview.bin').then(gunzip).then(b => { this.overview = decodeTile(b); this.redraw(); }).catch(e => (this.err = e.message));
-    if (document.fonts) document.fonts.ready.then(() => { this.tw = {}; this.redraw(); });
-    const loop = t => { if (this.anim) this._step(t); if (this.dirty) { this.dirty = false; this.draw(); } requestAnimationFrame(loop); };
+    loadMeta().then(() => this.invalidate()).catch(e => (this.err = e.message));
+    getBuf('overview.bin').then(gunzip).then(b => { this.overview = decodeTile(b); this.invalidate(); }).catch(e => (this.err = e.message));
+    if (document.fonts) document.fonts.ready.then(() => { this.tw = {}; this.invalidate(); });
+    this.dAvg = 0; this.lastDraw = 0;
+    const loop = t => { // si un dessin prend plus de 12 ms, on passe à 30 images/s pour éviter les saccades
+      if (this.anim) this._step(t);
+      if (this._dq && this._dq.length) { // décodage des morceaux de carte étalé : 6 ms par image au plus
+        const a = performance.now(); let n = 0;
+        let fin = 0;
+        while (this._dq.length && (n === 0 || performance.now() - a < 6)) {
+          const it = this._dq[0], [st, k, g] = it; n++;
+          if (!st.has(k)) { this._dq.shift(); continue; }
+          try { const r = g.next(); if (r.done) { this._dq.shift(); st.set(k, r.value); fin++; } } catch (e) { this._dq.shift(); st.delete(k); }
+        }
+        if (fin) this._sig = null; this.dirty = true;
+      }
+      if (this.dirty && !(this.dAvg > 12 && t - this.lastDraw < 31)) { this.dirty = false; const a = performance.now(); this.draw(); const d = performance.now() - a; if (d > 0.5) this.dAvg = this.dAvg * .85 + d * .15; this.lastDraw = t; }
+      requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   }
-  redraw() { this.dirty = true; }
+  redraw() { this.dirty = true; } // redessine seulement si quelque chose a changé à l'écran
+  invalidate() { this._sig = null; this.dirty = true; } // contenu nouveau (tuiles, polices) : redessin obligatoire
+  _oid(o) { return o ? (o.__oid || (o.__oid = ++Carte.OID)) : 0; }
+  _signature() { // tout ce qui change l'image : si rien n'a bougé, on garde l'image précédente (fluidité)
+    const r = this.route, me = this.me, cams = typeof this.cams === 'function' ? this.cams() : this.cams;
+    let ps = ''; for (const p of this.pins || []) ps += (p.id ?? '') + (p.fill || '') + (p.txt || '') + (p.cur ? 1 : 0) + Math.round(p.u) + ',' + Math.round(p.v) + ';';
+    return [this.cx.toFixed(2), this.cy.toFixed(2), this.z.toFixed(3), this.rot.toFixed(4), this.W, this.H, this.dpr, this.style, this.sat ? 1 : 0, this.anchor[0], this.anchor[1], this.T ? 1 : 0,
+      this._oid(r), r ? [(r.active || []).length, (r.todo || []).length, (r.done || []).length].join('.') : '', this._oid(this.traffic), (this.traffic || []).length,
+      me ? [Math.round(me.u), Math.round(me.v), Math.round(me.h || 0), me.nav ? 1 : 0, Math.round(me.acc || 0)].join('.') : '', cams ? cams.length : 0, ps].join('|');
+  }
   _resize() {
     const r = this.cv.getBoundingClientRect(), d = Math.min(this.dprMax || 3, devicePixelRatio || 1);
     this.W = this.cv.clientWidth || r.width || 360; this.H = this.cv.clientHeight || r.height || 640; this.dpr = d;
@@ -208,7 +236,7 @@ class Carte {
     if (store.has(key)) { const t = store.get(key); store.delete(key); store.set(key, t); return t; }
     if (store.size > 450) { let n = 0; for (const k of store.keys()) { store.delete(k); if (++n >= 120) break; } } // les tuiles vues il y a longtemps sont oubliées
     store.set(key, null);
-    pack(info[0]).then(b => gunzip(b.slice(info[1], info[1] + info[2]))).then(b => { if (store.has(key)) store.set(key, decodeTile(b)); this.redraw(); })
+    pack(info[0]).then(b => gunzip(b.slice(info[1], info[1] + info[2]))).then(b => { (this._dq || (this._dq = [])).push([store, key, decodeTileG(b)]); this.dirty = true; })
       .catch(() => setTimeout(() => store.delete(key), 3000));
     return null;
   }
@@ -218,7 +246,7 @@ class Carte {
     if (im) { this.imgs.delete(k); this.imgs.set(k, im); return im.ok ? im : null; }
     if (this.imgs.size > 400) { let n = 0; for (const q of this.imgs.keys()) { this.imgs.delete(q); if (++n >= 100) break; } }
     im = new Image(); im.decoding = 'async';
-    im.onload = () => { im.ok = true; this.redraw(); }; im.onerror = () => { im.bad = true; };
+    im.onload = () => { im.ok = true; this.invalidate(); }; im.onerror = () => { im.bad = true; };
     im.src = satUrl(src, z, x, y, png); this.imgs.set(k, im);
     return null;
   }
@@ -255,6 +283,7 @@ class Carte {
     return [c * k, n * k, -n * k, c * k, (this.W * this.anchor[0] + c * dx - n * dy) * this.dpr, (this.H * this.anchor[1] + n * dx + c * dy) * this.dpr];
   }
   draw() {
+    { const sg = this._signature(); if (sg === this._sig) return; this._sig = sg; }
     const ctx = this.ctx, sat = this.sat && z0ok(this.z), st = sat ? STY.sat : STY[this.style], z = this.z, s = this.s, dpr = this.dpr;
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = st.bg; ctx.fillRect(0, 0, this.cv.width, this.cv.height);
     if (sat) this._drawSat();
@@ -270,7 +299,7 @@ class Carte {
         }
     }
     const L = (!META || z < 12.5 || missing) && this.overview ? [this.overview, ...list] : list;
-    const fill = (id, color) => { for (const t of L) { const p = t.paths[id]; if (!p) continue; ctx.setTransform(...this._mat(t.ox, t.oy)); ctx.fillStyle = color; ctx.fill(p); } };
+    const fill = (id, color) => { for (const t of L) { const p = t.paths[id]; if (!p) continue; ctx.setTransform(...this._mat(t.ox, t.oy)); ctx.fillStyle = color; if (Array.isArray(p)) for (const q of p) ctx.fill(q); else ctx.fill(p); } };
     const stroke = (id, color, px, dash) => { for (const t of L) { const p = t.paths[id]; if (!p) continue; ctx.setTransform(...this._mat(t.ox, t.oy)); ctx.strokeStyle = color; ctx.lineWidth = px / s; ctx.setLineDash(dash ? dash.map(d => d / s) : []); ctx.stroke(p); } ctx.setLineDash([]); };
     if (!sat) {
       for (const id of [3, 4, 2, 1, 0]) fill(id, st[id]);
@@ -283,8 +312,8 @@ class Carte {
           const k = tx + '_' + ty, info = META.btiles[k]; if (!info) continue;
           const t = this._tile(this.btiles, k, info); if (!t || !t.paths[5]) continue;
           ctx.setTransform(...this._mat(t.ox, t.oy)); ctx.globalAlpha = Math.min(1, (z - 15) * 2.5);
-          ctx.fillStyle = st.bld; ctx.fill(t.paths[5]);
-          if (z >= 16.3) { ctx.strokeStyle = st.bldS; ctx.lineWidth = 1 / s; ctx.stroke(t.paths[5]); }
+          const bp = Array.isArray(t.paths[5]) ? t.paths[5] : [t.paths[5]]; ctx.fillStyle = st.bld; for (const q of bp) ctx.fill(q);
+          if (z >= 16.3) { ctx.strokeStyle = st.bldS; ctx.lineWidth = 1 / s; for (const q of bp) ctx.stroke(q); }
           ctx.globalAlpha = 1;
         }
     }

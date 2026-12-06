@@ -1039,7 +1039,7 @@ function prevPoint(stop){const i=stop.dep?S.order.length:S.order.indexOf(stop.id
 function startNav(stop){
  if(!stop){S.view='map';return render()}
  try{window.speechSynthesis&&speechSynthesis.speak(new SpeechSynthesisUtterance(''))}catch(e){}audioOn();wakeOn();NAV.radSaid={};NAV.over=false;
- NAV.walk=false;NAV.lwT=0;NAV.lwS=null;NAV.target=stop;if(!S.plan&&S.stops.length){S.running=true;planFreeze()}if(!stop.dep&&stop.status==='todo'&&stop.t0==null){stop.t0=nowMin();if(AUTO.id!==stop.id)autoArm(stop)}NAV.open=false;NAV.userSheet=false;NAV.more=false;NAV.spoken={};NAV.off=0;NAV.follow=true;NAV.arrived=false;S.view='nav';S.running=true;ov='';render();
+ if((carte.dprMax||3)>2){carte.dprMax=2;carte._resize()}NAV.walk=false;NAV.lwT=0;NAV.lwS=null;NAV.target=stop;if(!S.plan&&S.stops.length){S.running=true;planFreeze()}if(!stop.dep&&stop.status==='todo'&&stop.t0==null){stop.t0=nowMin();if(AUTO.id!==stop.id)autoArm(stop)}NAV.open=false;NAV.userSheet=false;NAV.more=false;NAV.spoken={};NAV.off=0;NAV.follow=true;NAV.arrived=false;S.view='nav';S.running=true;ov='';render();
  if(!GRAPH){NAV.msg='Chargement du réseau routier…';navDom();routeur.load().then(()=>{if(S.view==='nav'&&NAV.target===stop)startNav(stop)});return}
  const from=NAV.mode==='gps'&&NAV.lastPos?{u:NAV.lastPos.u,v:NAV.lastPos.v,avoidFast:false}:prevPoint(stop);
  planNav(from,true);
@@ -1081,7 +1081,7 @@ function startSim(why){NAV.mode='sim';NAV.simWhy=why;NAV.simPause=false;clearInt
   NAV.along=Math.min(r.len,NAV.along+v/3.6*dt*3);const p=pointAt(r,NAV.along);navTick(p,bearAt(r,NAV.along+8),v,false)},33);
  navDom()}
 function stopSim(){clearInterval(NAV.timer);NAV.timer=null}
-function stopNav(){wakeOff();{const a=document.getElementById('app');if(a&&a.classList.contains('tilt')){carte.dprMax=3;a.classList.remove('tilt');carte._resize()}}NAV.views=false;stopSim();if(NAV.watch!=null&&navigator.geolocation)navigator.geolocation.clearWatch(NAV.watch);NAV.watch=null;NAV.mode=null;clearTimeout(NAV.wt);try{speechSynthesis.cancel()}catch(e){}carte.me=null}
+function stopNav(){wakeOff();if(carte.dprMax===2&&!(document.getElementById('app')||{classList:{contains:()=>0}}).classList.contains('tilt')){carte.dprMax=3;carte._resize()}{const a=document.getElementById('app');if(a&&a.classList.contains('tilt')){carte.dprMax=3;a.classList.remove('tilt');carte._resize()}}NAV.views=false;stopSim();if(NAV.watch!=null&&navigator.geolocation)navigator.geolocation.clearWatch(NAV.watch);NAV.watch=null;NAV.mode=null;clearTimeout(NAV.wt);try{speechSynthesis.cancel()}catch(e){}carte.me=null}
 function navTick(pos,h,kmh,real){const r=NAV.route;if(!r)return;let snapD=0;
  if(real){ // accrocher la position GPS au tracé
   let best=null;for(let k=Math.max(0,NAV.k-3);k<Math.min(r.pts.length-1,NAV.k+400);k++){const a=r.pts[k],b=r.pts[k+1],dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy,t=L2?Math.max(0,Math.min(1,((pos.u-a[0])*dx+(pos.v-a[1])*dy)/L2)):0,d=Math.hypot(pos.u-a[0]-t*dx,pos.v-a[1]-t*dy)*M.MPU;if(!best||d<best.d)best={d,k,al:r.cum[k]+t*(r.cum[k+1]-r.cum[k])}}
