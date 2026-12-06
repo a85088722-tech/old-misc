@@ -1022,7 +1022,7 @@ function mapOverview(){
 
 /* ---------- navigation GPS maison ---------- */
 const NAV={follow:true,spoken:{},mode:null,hs:0};
-const say=t=>{if(S.mute)return;if(aiVoiceOn()){aiSpeak(t);return}sayIos(t)};
+const say=t=>{if(S.mute)return;const pk=packFor(t);if(pk){packPlay(pk);return}if(aiVoiceOn()){aiSpeak(t);return}sayIos(t)};
 const sayIos=t=>{try{if(!window.speechSynthesis)return;try{if(VAI.src){VAI.src.stop();VAI.src=null}}catch(e){}const u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';u.rate=1.03;const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.toLowerCase().startsWith('fr'));if(v)u.voice=v;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}};
 function prevPoint(stop){const i=stop.dep?S.order.length:S.order.indexOf(stop.id);for(let k=i-1;k>=0;k--){const s=byId(S.order[k]);if(s&&s.status!=='todo')return P(s)}return P(DEPOT)}
 function startNav(stop){
@@ -1078,7 +1078,7 @@ function navTick(pos,h,kmh,real){const r=NAV.route;if(!r)return;let snapD=0;
  NAV.pos=pos;NAV.kmh=kmh;if(h!=null){let d=((h-NAV.hs+540)%360)-180;NAV.hs=(NAV.hs+d*(real?.5:.35)+360)%360}
  while(NAV.idx<r.man.length-1&&r.man[NAV.idx].at<=NAV.along+3)NAV.idx++;
  const m=r.man[NAV.idx],d=m.at-NAV.along,sp=NAV.spoken,key=NAV.idx;
- if(m.type==='arrive'){if(d<=180&&d>40&&!sp[key+'m']){sp[key+'m']=1;say(`Votre arrêt est dans ${Math.round(d/10)*10} mètres${r.side?', sur votre '+r.side:''}`)}if(d<=22&&!NAV.arrived){NAV.arrived=true;if(NAV.target&&!NAV.target.dep&&NAV.target.arr==null&&NAV.mode!=='sim'){NAV.target.arr=nowMin();save()}say(`Vous êtes arrivé. ${NAV.target.name}${(()=>{if(NAV.target.dep)return '';const g=walkGroup(NAV.target);return g?`. Gare-toi, ${g} arrêt${g>1?'s':''} suivant${g>1?'s':''} à pied`:''})()}`);if(NAV.mode==='sim')NAV.simPause=true}}
+ if(m.type==='arrive'){if(d<=180&&d>40&&!sp[key+'m']){sp[key+'m']=1;say(`Votre arrêt est dans ${Math.min(150,Math.max(50,Math.round(d/50)*50))} mètres${r.side?', sur votre '+r.side:''}`)}if(d<=22&&!NAV.arrived){NAV.arrived=true;if(NAV.target&&!NAV.target.dep&&NAV.target.arr==null&&NAV.mode!=='sim'){NAV.target.arr=nowMin();save()}say(`Vous êtes arrivé. ${NAV.target.name}${(()=>{if(NAV.target.dep)return '';const g=walkGroup(NAV.target);return g?`. Gare-toi, ${g} arrêt${g>1?'s':''} suivant${g>1?'s':''} à pied`:''})()}`);if(NAV.mode==='sim')NAV.simPause=true}}
  else{if(d<=650&&d>350&&kmh>60&&!sp[key+'f']){sp[key+'f']=1;say(`Dans ${Math.round(d/100)*100} mètres, ${M.manText(m)}`)}
   if(d<=220&&d>55&&!sp[key+'m']){sp[key+'m']=1;say(`Dans ${Math.round(d/50)*50||50} mètres, ${M.manText(m)}`)}
   if(d<=45&&!sp[key+'n']){sp[key+'n']=1;sp[key+'m']=1;say(M.manText(m))}}
@@ -1667,6 +1667,35 @@ function viewAvoid(){const L=S.avoid||[];return `<div class="page avl"><div clas
  <div class="sample">Pour en ajouter une : pendant le GPS, quand tu es dans la rue, touche ⋯ puis « Éviter cette rue » (travaux, rue trop étroite, interdite aux camionnettes…).</div>
  <h3 style="margin-top:22px">Adresses mémorisées</h3><div class="box">${Object.values(S.mem||{}).length?Object.entries(S.mem).map(([k,m])=>`<div class="field"><span><b>${esc(m.addr||k)}</b><small class="mut">${m.u!=null?'Place de parking':''}${m.u!=null&&m.note?' · ':''}${esc(m.note||'')}</small></span><button class="chip" data-memdel="${esc(k)}" style="padding:9px 14px">Effacer</button></div>`).join(''):'<div class="field"><span class="mut">Aucune adresse mémorisée. Ouvre un arrêt pour ajouter une note ou ta place de parking.</span></div>'}</div></div>`}
 // alerte créneau : un arrêt va être raté alors qu'en y allant maintenant ça passe
+/* ---------- pack de voix enregistré (ta voix ElevenLabs) : annonces du GPS instantanées, sans internet ---------- */
+const PACK={buf:{},ready:false,loading:null,srcs:[]};
+const PACK_IDS=['d50','d100','d150','d200','d400','d500','d600','d700','puis','depart','continue','droite','gauche','slight-droite','slight-gauche','sharp-droite','sharp-gauche','uturn','exit-droite','exit-gauche','ramp','merge','rb1','rb2','rb3','rb4','rb5','rb6','arr50','arr100','arr150','side-droite','side-gauche','arrive','apied','retourdepot','bienvenue','reroute','ferme','bouchon','plusrapide','radar','lim30','lim50','lim70','lim90','lim120','trdebut','trfin','moyenne','retard','ordre','place','radarok','evitee','adresse','point','vitesse','fait','ecoute','rien','pascompris','arrnotee','livre','echec','atemps','risque','plusaucun','premier','micro'];
+function packOn(){return (S.ai||{}).pack!==false}
+function packLoad(){if(PACK.loading)return PACK.loading;audioOn();
+ PACK.loading=Promise.all(PACK_IDS.map(id=>fetch('voix/'+id+'.mp3').then(r=>r.arrayBuffer()).then(b=>AC.decodeAudioData(b)).then(ab=>{PACK.buf[id]=ab}).catch(()=>{}))).then(()=>{PACK.ready=Object.keys(PACK.buf).length>50});return PACK.loading}
+function packMan(t){t=t.trim().replace(/\.$/,'').replace(/ (sur|vers) .+$/,'');const ORDW={'1re':1,'2e':2,'3e':3,'4e':4,'5e':5,'6e':6};
+ let m;if(t==='Partez')return 'depart';if(t==='Vous êtes arrivé')return 'arrive';if(t==='Continuez')return 'continue';if(t==='Faites demi-tour')return 'uturn';if(t==='Prenez la bretelle')return 'ramp';
+ if(/^Rejoignez/.test(t))return 'merge';if((m=t.match(/^Au rond-point, prenez la (\d+(?:re|e)) sortie$/))&&ORDW[m[1]])return 'rb'+ORDW[m[1]];
+ if((m=t.match(/^Prenez la sortie à (droite|gauche)$/)))return 'exit-'+m[1];if((m=t.match(/^Tournez franchement à (droite|gauche)$/)))return 'sharp-'+m[1];
+ if((m=t.match(/^Serrez à (droite|gauche)$/)))return 'slight-'+m[1];if((m=t.match(/^Tournez à (droite|gauche)$/)))return m[1];return null}
+function packFor(t){if(!packOn()||!PACK.ready||!t)return null;t=String(t).trim();let m,a,b;
+ const EX={'Nouvel itinéraire':'reroute','Dernier arrêt terminé. Retour au dépôt':'retourdepot','Bienvenue au dépôt':'bienvenue','Place mémorisée':'place','Radar enregistré':'radarok','Ordre changé':'ordre','Adresse modifiée':'adresse','Point déplacé':'point','Route fermée sur ton trajet. Nouvel itinéraire.':'ferme','Je n\'ai rien entendu.':'rien','C\'est fait !':'fait'};
+ if(EX[t])return [EX[t]];
+ if((m=t.match(/^Dans (\d+) mètres, (.+)$/))&&PACK.buf['d'+m[1]]&&(a=packMan(m[2])))return ['d'+m[1],a];
+ if((m=t.match(/^Votre arrêt est dans (\d+) mètres(?:, sur votre (droite|gauche))?$/))&&PACK.buf['arr'+m[1]])return ['arr'+m[1]].concat(m[2]?['side-'+m[2]]:[]);
+ if(/^Vous êtes arrivé(\.|$)/.test(t))return ['arrive'].concat(/à pied/.test(t)?['apied']:[]);
+ if((m=t.match(/^(.+?)\. (?:Puis, (.+))?$/))&&(a=packMan(m[1]))){if(!m[2])return [a];if((b=packMan(m[2])))return [a,'puis',b];return [a]}
+ if((a=packMan(t)))return [a];
+ if(/ sera évitée$/.test(t))return ['evitee'];if(/^Bouchon sur ton trajet/.test(t))return ['bouchon'];if(/^Attention, retard prévu/.test(t))return ['retard'];
+ if((m=t.match(/dans \d+ mètres(?:, limité à (\d+))?$/))&&/radar|Radar|feu|tronçon/i.test(t))return ['radar'].concat(m[1]&&PACK.buf['lim'+m[1]]?['lim'+m[1]]:[]);
+ if(/^Début du radar tronçon/.test(t)){m=t.match(/limité à (\d+)/);return ['trdebut'].concat(m&&PACK.buf['lim'+m[1]]?['lim'+m[1]]:[])}
+ if(/^Fin du tronçon/.test(t))return ['trfin'];if(/^Moyenne trop élevée/.test(t))return ['moyenne'];
+ if(/^Je n'ai pas compris/.test(t))return ['pascompris'];if(/^Arrivée notée/.test(t))return ['arrnotee'];if(/ livré\.$/.test(t))return ['livre'];if(/^Échec noté/.test(t))return ['echec'];
+ if(/^C'est fait : .+ prochain arrêt/.test(t))return ['premier'];if(/^Retard prévu chez/.test(t))return ['risque'];if(/^Plus aucun arrêt/.test(t))return ['plusaucun'];if(/^Le micro ou la reconnaissance vocale est refusé/.test(t))return ['micro'];
+ return null}
+function packPlay(ids){audioOn();try{speechSynthesis.cancel()}catch(e){}try{VAI.src&&VAI.src.stop()}catch(e){}PACK.srcs.forEach(x=>{try{x.stop()}catch(e){}});PACK.srcs=[];
+ let t=AC.currentTime+0.03;for(const id of ids){const ab=PACK.buf[id];if(!ab)continue;const s=AC.createBufferSource();s.buffer=ab;s.connect(AC.destination);s.start(t);PACK.srcs.push(s);t+=ab.duration+0.06}}
+addEventListener('pointerdown',()=>{if(!PACK.loading)packLoad()},{once:true,capture:true});
 /* ---------- voix de l'IA (Gemini TTS) : phrases gardées dans le téléphone, voix de l'iPhone en secours ---------- */
 const VAI={mem:new Map(),busy:new Map(),src:null,cool:0,model:null,fmt:null,seq:0};
 const AI_VOICES=[['Aoede','Femme, légère'],['Kore','Femme, assurée'],['Leda','Femme, jeune'],['Zephyr','Femme, lumineuse'],['Puck','Homme, dynamique'],['Charon','Homme, posé']];
@@ -1841,7 +1870,7 @@ function viewAssist(){const L=S.lrn||{},cl=Object.values(L.cl||{}).filter(e=>e.n
  ${row('late','Alerte de retard','Clients avec un créneau')}
  ${row('voice','Commandes vocales','Bouton micro, réponse lue à voix haute')}
  ${row('bilan','Bilan de fin de journée','Au retour au dépôt')}</div>
- <h3 style="margin-top:22px">Voix</h3><div class="box"><div class="field"><span>Voix de l'app<small class="mut" style="display:block;font-size:12px">GPS et assistance IA</small></span><div class="seg2"><button class="${(S.ai||{}).voice2==='ia'?'on':''}" data-aivoice="ia">IA</button><button class="${(S.ai||{}).voice2!=='ia'?'on':''}" data-aivoice="ios">iPhone</button></div></div>
+ <h3 style="margin-top:22px">Voix</h3><div class="box"><div class="field"><span>Pack de voix du GPS<small class="mut" style="display:block;font-size:12px">${PACK_IDS.length} phrases enregistrées, sans internet</small></span><div style="display:flex;gap:8px;align-items:center"><button class="chip" style="padding:8px 12px" data-aipack="test">Écouter</button><div class="seg2"><button class="${packOn()?'on':''}" data-aipack="1">Oui</button><button class="${!packOn()?'on':''}" data-aipack="0">Non</button></div></div></div><div class="field"><span>Autres phrases<small class="mut" style="display:block;font-size:12px">Noms, heures, réponses libres</small></span><div class="seg2"><button class="${(S.ai||{}).voice2==='ia'?'on':''}" data-aivoice="ia">IA</button><button class="${(S.ai||{}).voice2!=='ia'?'on':''}" data-aivoice="ios">iPhone</button></div></div>
  ${(S.ai||{}).voice2==='ia'?AI_VOICES.map(([v,d])=>`<div class="field"><span>${v}<small class="mut" style="display:block;font-size:12px">${d}</small></span><div style="display:flex;gap:8px"><button class="chip" style="padding:8px 12px" data-aivtest="${v}">Écouter</button><button class="chip${((S.ai||{}).voiceName||'Aoede')===v?' on':''}" style="padding:8px 12px${((S.ai||{}).voiceName||'Aoede')===v?';background:var(--blue);color:#fff':''}" data-aivpick="${v}">${((S.ai||{}).voiceName||'Aoede')===v?'Choisie':'Choisir'}</button></div></div>`).join(''):''}</div>
  <div class="sample" id="vaiMsg">${(S.ai||{}).voice2==='ia'?(S.aiKey?'Chaque phrase est gardée dans le téléphone : les annonces qui reviennent sont instantanées. Sans réseau, la voix de l’iPhone prend le relais.':'La voix IA utilise ta clé Google Gemini : ajoute-la plus bas.'):''}</div>
  <h3 style="margin-top:22px">IA en ligne (optionnelle)</h3><div class="box">
@@ -1850,6 +1879,7 @@ function viewAssist(){const L=S.lrn||{},cl=Object.values(L.cl||{}).filter(e=>e.n
  ${cl.length?`<h3 style="margin-top:22px">Temps appris par client</h3><div class="box">${cl.slice(0,8).map(e=>`<div class="field"><span>${esc(e.nm||'Client')}<small class="mut" style="display:block;font-size:12px">${e.n} visites</small></span><b>${Math.max(1,Math.round(e.m))} min</b></div>`).join('')}</div>`:''}
  <button class="btn sec" style="color:#ffb547;margin-top:18px" data-act="aiclr">Effacer ce que l'app a appris</button>
  <div class="sample">Commandes vocales : « il me reste combien », « mets Dupont en premier », « c'est quoi le prochain », « je suis arrivé », « c'est livré », « client absent », « est-ce que je suis en retard ».</div></div>`}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-aipack]');if(!t)return;S.ai=S.ai||{};const v=t.dataset.aipack;if(v==='test'){packLoad().then(()=>packPlay(['d200','droite','puis','rb2']));return}S.ai.pack=v==='1';save();render()});
 document.addEventListener('click',e=>{const t=e.target.closest('[data-aivoice],[data-aivtest],[data-aivpick]');if(!t)return;const d=t.dataset;S.ai=S.ai||{};audioOn();
  if(d.aivoice){S.ai.voice2=d.aivoice;save();render()}else if(d.aivpick){S.ai.voiceName=d.aivpick;save();render();aiVoiceTest(d.aivpick)}else if(d.aivtest)aiVoiceTest(d.aivtest)});
 document.addEventListener('click',e=>{const t=e.target.closest('[data-aiset]');if(!t)return;S.ai=S.ai||{};S.ai[t.dataset.aiset]=t.dataset.v==='1';MX=MX;liveWarn.k=null;save();render()});
