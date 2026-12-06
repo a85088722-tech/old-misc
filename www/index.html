@@ -1022,7 +1022,8 @@ function mapOverview(){
 
 /* ---------- navigation GPS maison ---------- */
 const NAV={follow:true,spoken:{},mode:null,hs:0};
-const say=t=>{try{if(S.mute||!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';u.rate=1.03;const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.toLowerCase().startsWith('fr'));if(v)u.voice=v;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}};
+const say=t=>{if(S.mute)return;if(aiVoiceOn()){aiSpeak(t);return}sayIos(t)};
+const sayIos=t=>{try{if(!window.speechSynthesis)return;try{if(VAI.src){VAI.src.stop();VAI.src=null}}catch(e){}const u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';u.rate=1.03;const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.toLowerCase().startsWith('fr'));if(v)u.voice=v;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}};
 function prevPoint(stop){const i=stop.dep?S.order.length:S.order.indexOf(stop.id);for(let k=i-1;k>=0;k--){const s=byId(S.order[k]);if(s&&s.status!=='todo')return P(s)}return P(DEPOT)}
 function startNav(stop){
  if(!stop){S.view='map';return render()}
@@ -1541,7 +1542,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-act],[data
  else if(a==='mfai'){t.disabled=true;t.innerHTML=`${ic.spark} L'IA corrige…`;MF.aiFix(aiAsk).then(r=>{mfUpdate();const b=$('#mfaiB');if(b){b.disabled=false;b.innerHTML=`${ic.spark} ${r.fixed}/${r.total} corrigée${r.fixed>1?'s':''} · réessayer`}})}
  else if(a==='ohedit'){S.ohEdit=s.id;ov=stopPanel(s);render()}
  else if(a==='cbtoggle'){S.cb=!S.cb;ov=menu();render()}
- else if(a==='mute'){S.mute=!S.mute;if(S.mute)try{speechSynthesis.cancel()}catch(e){};t.innerHTML=S.mute?ic.mute:ic.sound;save()}
+ else if(a==='mute'){S.mute=!S.mute;if(S.mute){try{speechSynthesis.cancel()}catch(e){};try{VAI.src&&VAI.src.stop()}catch(e){}}t.innerHTML=S.mute?ic.mute:ic.sound;save()}
  else if(a==='layer'){S.navDark=!S.navDark;S.navLight=S.navDark?'nuit':'jour';NAV.more=false;save();render()}
  else if(a==='north'){NAV.northUp=!NAV.northUp;NAV.more=false;render();follow(true)}
  else if(a==='nmore'){NAV.more=!NAV.more;render()}
@@ -1666,6 +1667,42 @@ function viewAvoid(){const L=S.avoid||[];return `<div class="page avl"><div clas
  <div class="sample">Pour en ajouter une : pendant le GPS, quand tu es dans la rue, touche ⋯ puis « Éviter cette rue » (travaux, rue trop étroite, interdite aux camionnettes…).</div>
  <h3 style="margin-top:22px">Adresses mémorisées</h3><div class="box">${Object.values(S.mem||{}).length?Object.entries(S.mem).map(([k,m])=>`<div class="field"><span><b>${esc(m.addr||k)}</b><small class="mut">${m.u!=null?'Place de parking':''}${m.u!=null&&m.note?' · ':''}${esc(m.note||'')}</small></span><button class="chip" data-memdel="${esc(k)}" style="padding:9px 14px">Effacer</button></div>`).join(''):'<div class="field"><span class="mut">Aucune adresse mémorisée. Ouvre un arrêt pour ajouter une note ou ta place de parking.</span></div>'}</div></div>`}
 // alerte créneau : un arrêt va être raté alors qu'en y allant maintenant ça passe
+/* ---------- voix de l'IA (Gemini TTS) : phrases gardées dans le téléphone, voix de l'iPhone en secours ---------- */
+const VAI={mem:new Map(),busy:new Map(),src:null,cool:0,model:null,fmt:null,seq:0};
+const AI_VOICES=[['Aoede','Femme, légère'],['Kore','Femme, assurée'],['Leda','Femme, jeune'],['Zephyr','Femme, lumineuse'],['Puck','Homme, dynamique'],['Charon','Homme, posé']];
+function aiVoiceOn(){return S.aiKey&&(S.ai||{}).voice2==='ia'&&Date.now()>VAI.cool&&navigator.onLine!==false}
+function vaiIdb(){return VAI.db||(VAI.db=new Promise((ok,ko)=>{const r=indexedDB.open('casario-voix',1);r.onupgradeneeded=()=>r.result.createObjectStore('v');r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)}))}
+async function vaiGet(k){try{const db=await vaiIdb();return await new Promise(ok=>{const q=db.transaction('v').objectStore('v').get(k);q.onsuccess=()=>ok(q.result||null);q.onerror=()=>ok(null)})}catch(e){return null}}
+async function vaiPut(k,buf){try{const db=await vaiIdb();db.transaction('v','readwrite').objectStore('v').put(buf,k)}catch(e){}}
+async function vaiModel(){if(VAI.model)return VAI.model;
+ const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':S.aiKey}});const d=await r.json();if(!r.ok)throw new Error((d.error&&d.error.message)||'erreur '+r.status);
+ const L=(d.models||[]).map(m=>m.name.replace('models/','')).filter(n=>/tts/.test(n));
+ VAI.model=L.find(n=>/flash-lite-tts$/.test(n))||L.find(n=>/flash-tts$/.test(n))||L.find(n=>/flash.*tts/.test(n))||L[0];if(!VAI.model)throw new Error('voix IA indisponible avec cette clé');return VAI.model}
+function pcmWav(u8,rate){const n=u8.length,b=new ArrayBuffer(44+n),v=new DataView(b),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+ w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n,true);new Uint8Array(b,44).set(u8);return b}
+async function vaiFetch(text,voice){const model=await vaiModel(),url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+ const style='voix chaleureuse et claire, français de France, rythme naturel';
+ const bodies=[{contents:[{role:'user',parts:[{text,speech_metadata:{style}}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{voice}}}},
+  {contents:[{role:'user',parts:[{text:`Dis en français, d'une voix chaleureuse et claire : ${text}`}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:voice}}}}}];
+ let last='';for(let i=VAI.fmt??0;i<bodies.length;i++){const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),12000);
+  try{const r=await fetch(url,{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json','x-goog-api-key':S.aiKey},body:JSON.stringify(bodies[i])});const d=await r.json().catch(()=>({}));
+   if(r.status===429){VAI.cool=Date.now()+10*60e3;throw new Error('limite gratuite atteinte, voix de l’iPhone pendant 10 min')}
+   if(!r.ok){last=(d.error&&d.error.message)||'erreur '+r.status;if(r.status===400)continue;throw new Error(last)}
+   const part=((d.candidates||[])[0]?.content?.parts||[]).find(p=>p.inlineData||p.inline_data),inl=part&&(part.inlineData||part.inline_data);if(!inl)throw new Error('pas de son reçu');
+   VAI.fmt=i;const bin=atob(inl.data),u8=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)u8[k]=bin.charCodeAt(k);
+   if(bin.slice(0,4)==='RIFF')return u8.buffer;const m=/rate=(\d+)/.exec(inl.mimeType||inl.mime_type||'');return pcmWav(u8,m?+m[1]:24000)}
+  finally{clearTimeout(tm)}}
+ throw new Error(last||'voix IA indisponible')}
+async function vaiBuf(text,voice){const k=voice+'|'+text.trim().toLowerCase();if(VAI.mem.has(k))return VAI.mem.get(k);if(VAI.busy.has(k))return VAI.busy.get(k);
+ const p=(async()=>{let wav=await vaiGet(k);if(!wav){wav=await vaiFetch(text,voice);vaiPut(k,wav)}audioOn();const ab=await AC.decodeAudioData(wav.slice(0));if(VAI.mem.size>200)VAI.mem.delete(VAI.mem.keys().next().value);VAI.mem.set(k,ab);return ab})();
+ VAI.busy.set(k,p);try{return await p}finally{VAI.busy.delete(k)}}
+function vaiPlay(ab){audioOn();try{speechSynthesis.cancel()}catch(e){}try{VAI.src&&VAI.src.stop()}catch(e){}const s=AC.createBufferSource();s.buffer=ab;s.connect(AC.destination);s.start();VAI.src=s;s.onended=()=>{if(VAI.src===s)VAI.src=null}}
+/* GPS : si la voix IA tarde plus de 2,5 s, l'iPhone parle tout de suite (la phrase reste gardée pour la prochaine fois) */
+function aiSpeak(text,wait){const voice=(S.ai||{}).voiceName||'Aoede',id=++VAI.seq;let done=false;
+ const tm=setTimeout(()=>{if(!done&&id===VAI.seq){done=true;sayIos(text)}},wait||2500);
+ vaiBuf(text,voice).then(ab=>{if(!done&&id===VAI.seq){done=true;clearTimeout(tm);if(!S.mute)vaiPlay(ab)}}).catch(e=>{if(!done){done=true;clearTimeout(tm);sayIos(text)}VAI.err=e.message})}
+async function aiVoiceTest(voice){const el=document.getElementById('vaiMsg');if(!S.aiKey){if(el)el.textContent='Ajoute d’abord ta clé Google Gemini.';return}
+ if(el)el.textContent='Préparation de la voix…';try{const ab=await vaiBuf('Bonjour ! Je suis la voix de Casario. Dans trois cents mètres, tourne à droite.',voice);vaiPlay(ab);if(el)el.textContent=''}catch(e){if(el)el.textContent='Voix IA indisponible : '+e.message}}
 /* ---------- Assistant IA : temps appris par client et par heure, alerte de retard, voix, bilan ---------- */
 const AI_IC={spark:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z"/><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z"/></svg>',
  mic:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
@@ -1798,12 +1835,17 @@ function viewAssist(){const L=S.lrn||{},cl=Object.values(L.cl||{}).filter(e=>e.n
  ${row('late','Alerte de retard','Clients avec un créneau')}
  ${row('voice','Commandes vocales','Bouton micro, réponse lue à voix haute')}
  ${row('bilan','Bilan de fin de journée','Au retour au dépôt')}</div>
+ <h3 style="margin-top:22px">Voix</h3><div class="box"><div class="field"><span>Voix de l'app<small class="mut" style="display:block;font-size:12px">GPS et assistance IA</small></span><div class="seg2"><button class="${(S.ai||{}).voice2==='ia'?'on':''}" data-aivoice="ia">IA</button><button class="${(S.ai||{}).voice2!=='ia'?'on':''}" data-aivoice="ios">iPhone</button></div></div>
+ ${(S.ai||{}).voice2==='ia'?AI_VOICES.map(([v,d])=>`<div class="field"><span>${v}<small class="mut" style="display:block;font-size:12px">${d}</small></span><div style="display:flex;gap:8px"><button class="chip" style="padding:8px 12px" data-aivtest="${v}">Écouter</button><button class="chip${((S.ai||{}).voiceName||'Aoede')===v?' on':''}" style="padding:8px 12px${((S.ai||{}).voiceName||'Aoede')===v?';background:var(--blue);color:#fff':''}" data-aivpick="${v}">${((S.ai||{}).voiceName||'Aoede')===v?'Choisie':'Choisir'}</button></div></div>`).join(''):''}</div>
+ <div class="sample" id="vaiMsg">${(S.ai||{}).voice2==='ia'?(S.aiKey?'Chaque phrase est gardée dans le téléphone : les annonces qui reviennent sont instantanées. Sans réseau, la voix de l’iPhone prend le relais.':'La voix IA utilise ta clé Google Gemini : ajoute-la plus bas.'):''}</div>
  <h3 style="margin-top:22px">IA en ligne (optionnelle)</h3><div class="box">
  ${S.aiKey?row('online','Questions libres et conseils','Gemini, avec ta clé Google'):`<button class="field" style="width:100%;text-align:left" data-go="ia"><span>Questions libres et conseils<small class="mut" style="display:block;font-size:12px">Ajoute une clé Google Gemini (gratuite)</small></span><b>Ajouter ›</b></button>`}</div>
  <div class="sample">Sans clé, tout le reste fonctionne. Avec la clé, seules les adresses et les heures de la tournée sont envoyées, jamais les noms des clients.</div>
  ${cl.length?`<h3 style="margin-top:22px">Temps appris par client</h3><div class="box">${cl.slice(0,8).map(e=>`<div class="field"><span>${esc(e.nm||'Client')}<small class="mut" style="display:block;font-size:12px">${e.n} visites</small></span><b>${Math.max(1,Math.round(e.m))} min</b></div>`).join('')}</div>`:''}
  <button class="btn sec" style="color:#ffb547;margin-top:18px" data-act="aiclr">Effacer ce que l'app a appris</button>
  <div class="sample">Commandes vocales : « il me reste combien », « mets Dupont en premier », « c'est quoi le prochain », « je suis arrivé », « c'est livré », « client absent », « est-ce que je suis en retard ».</div></div>`}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-aivoice],[data-aivtest],[data-aivpick]');if(!t)return;const d=t.dataset;S.ai=S.ai||{};audioOn();
+ if(d.aivoice){S.ai.voice2=d.aivoice;save();render()}else if(d.aivpick){S.ai.voiceName=d.aivpick;save();render();aiVoiceTest(d.aivpick)}else if(d.aivtest)aiVoiceTest(d.aivtest)});
 document.addEventListener('click',e=>{const t=e.target.closest('[data-aiset]');if(!t)return;S.ai=S.ai||{};S.ai[t.dataset.aiset]=t.dataset.v==='1';MX=MX;liveWarn.k=null;save();render()});
 
 function navWarn(){const now=performance.now();if(NAV.lwT&&now-NAV.lwT<20000)return;NAV.lwT=now;const w=liveWarn();const hw=lwHtml(w);
