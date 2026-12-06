@@ -765,6 +765,7 @@ html[data-theme=light] .ainote svg{color:#7b3fc4}
 <div id="app"><canvas id="map" aria-label="Carte Casario"></canvas><div id="view"></div><div id="ovl"></div></div>
 <script src="moteur.js"></script>
 <script src="manifeste.js"></script>
+<script src="nova.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -952,7 +953,9 @@ function fixWindows(seq,start){if(!seq.some(s=>OW(s)))return seq;const PER=perEf
 /* optimiseur « au plus rapide » : plus proche voisin, puis 2-opt + or-opt sur les vrais temps (asymétriques),
    puis recherche locale itérée (perturbations) tant qu'il reste du temps */
 function solveTour(start,list,end){const n=list.length;if(n<=1)return list.slice();
- const nodes=[start,...list,end],N=nodes.length,C=[];for(let a=0;a<N;a++){const r=new Float64Array(N);for(let b=0;b<N;b++)r[b]=a===b||(b===N-1&&!end)||(a===N-1&&!end)?0:tmin(nodes[a],nodes[b]);C.push(r)}
+ const nodes=[start,...list,end],N=nodes.length,C=[];for(let a=0;a<N;a++){const r=new Float64Array(N);for(let b=0;b<N;b++)r[b]=a===b||(b===N-1&&!end)||(a===N-1&&!end)?0:legT(nodes[a],nodes[b]);C.push(r)}
+ // Nova : jusqu'à 13 arrêts, ordre parfait garanti (calcul exact) ; au-delà, recherche locale itérée ci-dessous
+ if(n<=13&&window.Nova){try{return Nova.exact(C).slice(1,-1).map(k=>nodes[k])}catch(e){}}
  const cost=p=>{let c=0;for(let k=1;k<p.length;k++)c+=C[p[k-1]][p[k]];return c};
  // tour p = [0, ..., N-1]
  let p=[0],left=new Set();for(let k=1;k<=n;k++)left.add(k);let cur=0;
@@ -979,7 +982,7 @@ function solveTour(start,list,end){const n=list.length;if(n<=1)return list.slice
  return best.slice(1,-1).map(k=>nodes[k])}
 function tourMin(order){const ids=order.filter(id=>{const s=byId(id);return s&&s.status==='todo'});const done=S.order.filter(id=>{const s=byId(id);return s&&s.status!=='todo'});let p=done.length?byId(done[done.length-1]):DEPOT,t=0,km=0;for(const id of ids){const s=byId(id);t+=tmin(p,s);if(!near(p,s))km+=tkm(p,s);p=s}if(S.retDep!==false){t+=tmin(p,DEPOT);km+=tkm(p,DEPOT)}return{t,km}}
 function optToast(before){const a=tourMin(S.order),dt=before.t-a.t,dk=before.km-a.km;
- toast=`<div class="toast"><div class="tr">${ic.swap} ${dt>=1?`Ordre optimisé : ${Math.round(dt)} min${dk>=.5?' et '+dk.toFixed(dk>=10?0:1).replace('.',',')+' km':''} de moins`:'Ordre vérifié : c’était déjà le plus rapide'}</div></div>`;
+ toast=`<div class="toast"><div class="tr">${ic.swap} ${dt>=1?`Nova a optimisé l'ordre : ${Math.round(dt)} min${dk>=.5?' et '+dk.toFixed(dk>=10?0:1).replace('.',',')+' km':''} de moins`:'Nova a vérifié : c’était déjà le plus rapide'}</div></div>`;
  clearTimeout(optToast.t);optToast.t=setTimeout(()=>{toast=null;$('#ovl').innerHTML=ov},3500)}
 const pauseOn=()=>false; // pause retirée
 function schedule(){ensureMatrix();let t=toMin(S.start),p=DEPOT,km=0,pd=0,first=true,w=0;const PER=perEff();S.eta={};S.warn={};S.pauseAt=null;S.hkN=null;const K=calK(),now=nowMin(),live=S.day===TODAY&&(S.running||now>toMin(S.start)||S.order.some(x=>{const y=byId(x);return y&&y.status!=='todo'}));
