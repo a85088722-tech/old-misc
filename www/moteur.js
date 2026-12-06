@@ -383,21 +383,40 @@ class Carte {
     const proj = (x, y) => { const p = T.m.transformPoint(new DOMPoint(x - T.ox, y - T.oy, 0, 1)), w = p.w || 1; return [T.L + T.ox + p.x / w, T.Tp + T.oy + p.y / w, 1.5 * Math.max(.55, Math.min(1.25, 1 / w))]; };
     this._cams(ctx, proj); this._pins(ctx, proj);
   }
-  _cams(ctx0, proj) { // radars : petite pastille caméra (rouge = fixe, orange = tronçon, violet = feu rouge)
+  _cams(ctx0, proj) { // radars : badge carré façon panneau, avec queue vers le point exact (orange = fixe et tronçon, marine = feu rouge)
     const list = typeof this.cams === 'function' ? this.cams() : this.cams; if (!list || !list.length || this.z < 12.5) return;
-    const ctx = ctx0 || this.ctx, r0 = this.z >= 15 ? 10 : this.z >= 13.5 ? 8 : 6, col = { fixe: '#e07a12', troncon: '#b85c00', feu: '#0b1b33' };
-    const one = (u, v, t, h, fin) => {
-      let [x, y] = this.toScreen(u, v), k = 1; if (proj) { [x, y, k] = proj(x, y); h = null; } else if (x < -20 || y < -20 || x > this.W + 20 || y > this.H + 20) return;
-      const r = proj ? Math.max(8, r0) * k * 1.15 : r0;
-      ctx.save(); ctx.translate(x, y); if (proj) { ctx.beginPath(); ctx.ellipse(0, 0, r * .8, r * .3, 0, 0, 7); ctx.fillStyle = '#00000038'; ctx.fill(); ctx.translate(0, -r - 2); ctx.shadowColor = '#00000052'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 3; }
-      if (h != null && this.z >= 14.5) { ctx.save(); ctx.rotate(h * Math.PI / 180 + this.rot); ctx.beginPath(); ctx.moveTo(0, -r - 6); ctx.lineTo(5, -r + 1); ctx.lineTo(-5, -r + 1); ctx.closePath(); ctx.fillStyle = col[t] || col.fixe; ctx.fill(); ctx.restore(); }
-      ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fillStyle = fin ? '#fff' : (col[t] || col.fixe); ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = fin ? (col[t] || col.fixe) : '#fff'; ctx.stroke();
-      if (r >= 8) { const k = r / 10, c = fin ? (col[t] || col.fixe) : '#fff'; ctx.fillStyle = c; ctx.strokeStyle = c;
-        ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-6 * k, -3.5 * k, 8 * k, 7 * k, 1.5 * k) : ctx.rect(-6 * k, -3.5 * k, 8 * k, 7 * k); ctx.fill();
-        ctx.beginPath(); ctx.moveTo(2 * k, -1 * k); ctx.lineTo(6 * k, -3.5 * k); ctx.lineTo(6 * k, 3.5 * k); ctx.lineTo(2 * k, 1 * k); ctx.fill(); }
+    const ctx = ctx0 || this.ctx, S0 = this.z >= 15 ? 30 : this.z >= 13.5 ? 25 : 19;
+    const one = (u, v, t, fin) => {
+      let [x, y] = this.toScreen(u, v), k = 1; if (proj) [x, y, k] = proj(x, y); else if (x < -30 || y < -50 || x > this.W + 30 || y > this.H + 30) return;
+      const S = S0 * (proj ? Math.max(.75, k) * 1.1 : 1), R = S * .26, tail = S * .26;
+      const bg = fin ? '#ffffff' : t === 'feu' ? '#0b1b33' : '#f28c28', fg = fin ? '#b85c00' : t === 'feu' ? '#ffffff' : '#0b1b33';
+      ctx.save(); ctx.translate(x, y);
+      ctx.beginPath(); ctx.ellipse(0, 0, S * .16, S * .07, 0, 0, 7); ctx.fillStyle = '#0b1b3340'; ctx.fill(); // ombre au sol
+      ctx.translate(0, -tail - S / 2);
+      const h = S / 2, rr = (p) => { ctx.beginPath(); ctx.moveTo(-h + R, -h); ctx.lineTo(h - R, -h); ctx.quadraticCurveTo(h, -h, h, -h + R); ctx.lineTo(h, h - R); ctx.quadraticCurveTo(h, h, h - R, h);
+        ctx.lineTo(p * .55, h); ctx.lineTo(0, h + tail); ctx.lineTo(-p * .55, h); ctx.lineTo(-h + R, h); ctx.quadraticCurveTo(-h, h, -h, h - R); ctx.lineTo(-h, -h + R); ctx.quadraticCurveTo(-h, -h, -h + R, -h); ctx.closePath(); };
+      ctx.shadowColor = '#0b1b3359'; ctx.shadowBlur = S * .22; ctx.shadowOffsetY = S * .08;
+      rr(S * .38); ctx.fillStyle = '#ffffff'; ctx.fill(); // contour blanc
+      ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+      ctx.save(); ctx.scale(.84, .84); ctx.translate(0, -S * .02); rr(S * .3); ctx.fillStyle = bg; ctx.fill(); ctx.restore();
+      if (fin) { ctx.lineWidth = Math.max(1.5, S * .07); ctx.strokeStyle = '#f28c28'; ctx.save(); ctx.scale(.84, .84); ctx.translate(0, -S * .02); rr(S * .3); ctx.stroke(); ctx.restore(); }
+      const g = S / 30; ctx.fillStyle = fg; ctx.strokeStyle = fg; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      if (fin) { ctx.font = `700 ${Math.round(9.5 * g)}px Grotesk,Inter,system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('FIN', 0, .5 * g); }
+      else if (t === 'feu') { // feu tricolore
+        ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-4.5 * g, -9 * g, 9 * g, 18 * g, 3 * g) : ctx.rect(-4.5 * g, -9 * g, 9 * g, 18 * g); ctx.lineWidth = 1.8 * g; ctx.stroke();
+        for (const [cy, c] of [[-5, '#ffffff'], [0, '#f28c28'], [5, '#ffffff']]) { ctx.beginPath(); ctx.arc(0, cy * g, 2 * g, 0, 7); ctx.fillStyle = c; ctx.fill(); }
+      } else { // boîtier de radar : corps, objectif, flash
+        if (t === 'troncon') ctx.translate(0, -2.5 * g);
+        ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-9 * g, -6 * g, 18 * g, 12 * g, 3 * g) : ctx.rect(-9 * g, -6 * g, 18 * g, 12 * g); ctx.fill();
+        ctx.beginPath(); ctx.arc(-1.5 * g, 0, 4 * g, 0, 7); ctx.fillStyle = bg; ctx.fill();
+        ctx.beginPath(); ctx.arc(-1.5 * g, 0, 2.1 * g, 0, 7); ctx.fillStyle = fg; ctx.fill();
+        ctx.beginPath(); ctx.arc(5.2 * g, -2.8 * g, 1.3 * g, 0, 7); ctx.fillStyle = bg; ctx.fill();
+        if (t === 'troncon') { ctx.lineWidth = 1.8 * g; ctx.beginPath(); ctx.moveTo(-9 * g, 9.5 * g); ctx.lineTo(9 * g, 9.5 * g); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-9 * g, 7.5 * g); ctx.lineTo(-9 * g, 11.5 * g); ctx.moveTo(9 * g, 7.5 * g); ctx.lineTo(9 * g, 11.5 * g); ctx.stroke(); }
+      }
       ctx.restore();
     };
-    for (const c of list) { const t = c.type || 'fixe'; one(c.u, c.v, t, c.h, false); if (t === 'troncon' && c.fu != null) one(c.fu, c.fv, t, null, true); }
+    const L = []; for (const c of list) { const t = c.type || 'fixe'; L.push([c.u, c.v, t, false]); if (t === 'troncon' && c.fu != null) L.push([c.fu, c.fv, t, true]); }
+    for (const a of L) one(...a);
   }
   _pins(ctx0, proj) {
     const ctx = ctx0 || this.ctx;
