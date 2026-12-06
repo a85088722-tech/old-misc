@@ -204,7 +204,9 @@ function parseBordereau(text, cities) {
 const isTaskHead = l => /^\W{0,3}[DO0]\s?\d{1,3}\b/.test(l) || /estim[ée]/i.test(l);
 function parseTaches(text, cities) {
   const idx = cityIndex(cities);
-  const L = text.split('\n').map(s => s.replace(/[_~«»"“”|]/g, ' ').replace(/\s+/g, ' ').trim()).filter(s => s.length > 1 && !/notes\s+rapides|^à\s*faire|probl[eè]me/i.test(s));
+  const L = text.split('\n').map(s => s.replace(/^([1-9]\d{3})\s*[|Il!](?=\s*[A-ZÀ-Ý])/, '$1 1 ').replace(/[_~«»"“”|]/g, ' ').replace(/\s+/g, ' ').trim()
+    // « 1 » lu comme « I », « l » ou « | », et numéro collé à la rue (« 1Rue ») : on remet le numéro
+    .replace(/^([1-9]\d{3}) [Il!] (?=[A-ZÀ-Ý])/, '$1 1 ').replace(/^([1-9]\d{3}) (\d{1,4})(?=[A-ZÀ-Ýa-zà-ÿ]{2})/, '$1 $2 ')).filter(s => s.length > 1 && !/notes\s+rapides|^à\s*faire|probl[eè]me/i.test(s));
   const out = [];
   for (let i = 0; i < L.length; i++) {
     const m = L[i].match(/^([1-9]\d{3})\s+(.*\d.*[A-Za-zÀ-ÿ]{3}.*)$/);
