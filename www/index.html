@@ -1356,8 +1356,8 @@ async function mfImport(f){mfInit();const er=$('#mfErr');
    const tm=x=>{const m=String(x).match(/(\d{1,2})[:hH.](\d{2})/);return m?(+m[1])*60+(+m[2]):null};
    let win=null;if(cr){const m=cr.match(/(\d{1,2}[:hH.]\d{2})\s*[-–à]\s*(\d{1,2}[:hH.]\d{2})/);if(m)win=[tm(m[1]),tm(m[2])]}else if(c1&&c2&&tm(c1)!=null&&tm(c2)!=null)win=[tm(c1),tm(c2)];
    const e=a?{street:a.street,num:a.num,pc:cp||(a.pcs&&a.pcs.length===1?a.pcs[0]:null),pcs:cp?[cp]:a.pcs,city:a.city||ville,name,parcel:mfKey(o,'numero_colis','colis_id','suivi','tracking','parcel','code'),raw:line,dn,win}:{bad:true,raw:(name?name+' · ':'')+line,name};
-   const before=MF.items.size;MF._merge(e);n++;
-   const nb=parseInt(mfKey(o,'colis','nb_colis','nombre_colis','paquets'));if(nb>0&&MF.items.size>=before){const it=[...MF.items.values()].find(x=>x.raw0===e);if(it)it.colisManual=Math.min(30,nb)}}
+   MF._merge(e);n++;
+   const nb=parseInt(mfKey(o,'colis','nb_colis','nombre_colis','paquets'));if(nb>0&&!e.bad){const it=[...MF.items.values()].find(x=>x.raw0===e)||(e.parcel&&[...MF.items.values()].find(x=>x.parcels.has(e.parcel.toUpperCase())||x.parcels.has(e.parcel)));if(it)it.colisManual=Math.min(30,it.raw0===e?nb:(it.colisManual??Math.max(1,it.parcels.size-1))+nb)}}
   MF.files=(MF.files||0)+1;MF._emit&&MF._emit();if(er)er.innerHTML=`<div class="mut" style="margin:8px 0">${n} ligne${n>1?'s':''} importée${n>1?'s':''} depuis « ${esc(f.name||'fichier')} ».</div>`;mfUpdate()}
  catch(err){if(er)er.innerHTML=`<div class="warn" style="margin:8px 0">Fichier illisible : ${esc(err.message)}</div>`}}
 function mfUpdate(){const st=$('#mfStat');if(!st||!MF)return;const L=MF.lecteur,items=MF.list();
