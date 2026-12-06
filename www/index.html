@@ -1674,24 +1674,30 @@ function aiVoiceOn(){return S.aiKey&&(S.ai||{}).voice2==='ia'&&Date.now()>VAI.co
 function vaiIdb(){return VAI.db||(VAI.db=new Promise((ok,ko)=>{const r=indexedDB.open('casario-voix',1);r.onupgradeneeded=()=>r.result.createObjectStore('v');r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)}))}
 async function vaiGet(k){try{const db=await vaiIdb();return await new Promise(ok=>{const q=db.transaction('v').objectStore('v').get(k);q.onsuccess=()=>ok(q.result||null);q.onerror=()=>ok(null)})}catch(e){return null}}
 async function vaiPut(k,buf){try{const db=await vaiIdb();db.transaction('v','readwrite').objectStore('v').put(buf,k)}catch(e){}}
-async function vaiModel(){if(VAI.model)return VAI.model;
+async function vaiModels(){if(VAI.models)return VAI.models;
  const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':S.aiKey}});const d=await r.json();if(!r.ok)throw new Error((d.error&&d.error.message)||'erreur '+r.status);
  const L=(d.models||[]).map(m=>m.name.replace('models/','')).filter(n=>/tts/.test(n));
- VAI.model=L.find(n=>/flash-lite-tts$/.test(n))||L.find(n=>/flash-tts$/.test(n))||L.find(n=>/flash.*tts/.test(n))||L[0];if(!VAI.model)throw new Error('voix IA indisponible avec cette clé');return VAI.model}
+ const rank=n=>/2\.5-flash.*tts/.test(n)?0:/flash-lite-tts/.test(n)?1:/flash.*tts/.test(n)?2:3;
+ VAI.models=L.sort((a,b)=>rank(a)-rank(b));if(!VAI.models.length)throw new Error('aucune voix IA disponible avec cette clé');return VAI.models}
 function pcmWav(u8,rate){const n=u8.length,b=new ArrayBuffer(44+n),v=new DataView(b),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
  w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n,true);new Uint8Array(b,44).set(u8);return b}
-async function vaiFetch(text,voice){const model=await vaiModel(),url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
- const style='voix chaleureuse et claire, français de France, rythme naturel';
- const bodies=[{contents:[{role:'user',parts:[{text,speech_metadata:{style}}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{voice}}}},
-  {contents:[{role:'user',parts:[{text:`Dis en français, d'une voix chaleureuse et claire : ${text}`}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:voice}}}}}];
- let last='';for(let i=VAI.fmt??0;i<bodies.length;i++){const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),12000);
-  try{const r=await fetch(url,{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json','x-goog-api-key':S.aiKey},body:JSON.stringify(bodies[i])});const d=await r.json().catch(()=>({}));
-   if(r.status===429){VAI.cool=Date.now()+10*60e3;throw new Error('limite gratuite atteinte, voix de l’iPhone pendant 10 min')}
-   if(!r.ok){last=(d.error&&d.error.message)||'erreur '+r.status;if(r.status===400)continue;throw new Error(last)}
-   const part=((d.candidates||[])[0]?.content?.parts||[]).find(p=>p.inlineData||p.inline_data),inl=part&&(part.inlineData||part.inline_data);if(!inl)throw new Error('pas de son reçu');
-   VAI.fmt=i;const bin=atob(inl.data),u8=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)u8[k]=bin.charCodeAt(k);
-   if(bin.slice(0,4)==='RIFF')return u8.buffer;const m=/rate=(\d+)/.exec(inl.mimeType||inl.mime_type||'');return pcmWav(u8,m?+m[1]:24000)}
-  finally{clearTimeout(tm)}}
+async function vaiFetch(text,voice){const models=await vaiModels();VAI.skip=VAI.skip||{};let msg429='',last='';
+ for(const model of models){if(VAI.skip[model]&&Date.now()<VAI.skip[model])continue;
+  const url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,style='voix chaleureuse et claire, français de France, rythme naturel';
+  const bodies=[{contents:[{role:'user',parts:[{text,speech_metadata:{style}}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{voice}}}},
+   {contents:[{role:'user',parts:[{text:`Dis en français, d'une voix chaleureuse et claire : ${text}`}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:voice}}}}}];
+  for(let i=(VAI.fmt&&VAI.fmt[model])||0;i<bodies.length;i++){const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),12000);
+   try{const r=await fetch(url,{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json','x-goog-api-key':S.aiKey},body:JSON.stringify(bodies[i])});const d=await r.json().catch(()=>({}));
+    const em=(d.error&&d.error.message)||('erreur '+r.status);
+    if(r.status===429){msg429=em;VAI.skip[model]=Date.now()+(/limit:\s*0\b|free_tier/i.test(em)?6*3600e3:90e3);break}
+    if(r.status===400&&i===0){last=em;continue}
+    if(r.status===404||r.status===400||r.status===403){last=em;break}
+    if(!r.ok)throw new Error(em);
+    const part=((d.candidates||[])[0]?.content?.parts||[]).find(p=>p.inlineData||p.inline_data),inl=part&&(part.inlineData||part.inline_data);if(!inl){last='pas de son reçu';break}
+    (VAI.fmt=VAI.fmt||{})[model]=i;VAI.ok=model;const bin=atob(inl.data),u8=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)u8[k]=bin.charCodeAt(k);
+    if(bin.slice(0,4)==='RIFF')return u8.buffer;const m=/rate=(\d+)/.exec(inl.mimeType||inl.mime_type||'');return pcmWav(u8,m?+m[1]:24000)}
+   finally{clearTimeout(tm)}}}
+ if(msg429){VAI.cool=Date.now()+3*60e3;throw new Error('Google refuse pour l’instant ('+msg429.slice(0,160)+') : voix de l’iPhone en attendant')}
  throw new Error(last||'voix IA indisponible')}
 async function vaiBuf(text,voice){const k=voice+'|'+text.trim().toLowerCase();if(VAI.mem.has(k))return VAI.mem.get(k);if(VAI.busy.has(k))return VAI.busy.get(k);
  const p=(async()=>{let wav=await vaiGet(k);if(!wav){wav=await vaiFetch(text,voice);vaiPut(k,wav)}audioOn();const ab=await AC.decodeAudioData(wav.slice(0));if(VAI.mem.size>200)VAI.mem.delete(VAI.mem.keys().next().value);VAI.mem.set(k,ab);return ab})();
