@@ -51,10 +51,11 @@ jobs:
           ls -lh Casario.ipa
 
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: Casario-ipa
           path: Casario.ipa
-          retention-days: 14
+          retention-days: 1
 
       - name: Publier dans « Releases »
         env:
