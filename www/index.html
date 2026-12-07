@@ -1244,15 +1244,21 @@ function navArrive(){if(NAV.arrived||!NAV.target)return;NAV.arrived=true;const t
 const AUTO={id:null,from:null,t:null,moved:false,slow:0};
 function autoOn(){return S.autoEt!==false}
 function autoArm(next){if(!next||next.dep){AUTO.id=null;return}AUTO.id=next.id;AUTO.from=HERE&&Date.now()-HERE.t<120000?{lat:HERE.lat,lon:HERE.lon}:null;AUTO.t=nowMin();AUTO.moved=false;AUTO.slow=0}
-function autoTrack(lat,lon,kmh){if(!autoOn()||!S.running||S.day!==TODAY)return;const here={lat,lon};
- const s=NAV.target&&S.view==='nav'&&!NAV.target.dep?NAV.target:nextTodo();if(!s||s.dep||s.status!=='todo'||s.lat==null)return;
+function autoTrack(lat,lon,kmh,tick){if(!autoOn()||!S.running||S.day!==TODAY)return;const here={lat,lon};
+ if(!tick){AUTO.kmh=kmh;AUTO.fixT=Date.now()}else if(Date.now()-(AUTO.fixT||0)>8000)kmh=0; // l'iPhone n'envoie plus de position quand on ne bouge plus : arrêté
+ let s=NAV.target&&S.view==='nav'&&!NAV.target.dep?NAV.target:nextTodo();if(!s||s.dep||s.status!=='todo'||s.lat==null)s=null;
  // départ : on note l'heure quand tu quittes vraiment l'arrêt précédent (plus de 60 m ou plus de 10 km/h)
- if(AUTO.id===s.id&&!AUTO.moved){if(!AUTO.from)AUTO.from=here;if(hav(AUTO.from,here)*1000>60||kmh>10){AUTO.moved=true;if(s.arr==null){s.t0=nowMin();s.t0Auto=true;save()}}}
- // arrivée : à moins de 30 m, ou à moins de 70 m à l'arrêt (moins de 5 km/h pendant 8 s)
- const dm=hav(here,s)*1000;if(s.arr!=null)return;
- if(kmh<5&&dm<=70)AUTO.slow++;else AUTO.slow=0;
- if(dm<=30||AUTO.slow>=8){if(S.view==='nav'&&NAV.target===s){navArrive();return}
+ if(s&&AUTO.id===s.id&&!AUTO.moved){if(!AUTO.from)AUTO.from=here;if(hav(AUTO.from,here)*1000>60||kmh>10){AUTO.moved=true;if(s.arr==null){s.t0=nowMin();s.t0Auto=true;save()}}}
+ // distance : à l'adresse ou au bout du trajet GPS (souvent plus juste, sur la rue)
+ const dOf=x=>{let d=hav(here,x)*1000;if(S.view==='nav'&&NAV.target===x&&NAV.route&&NAV.route.pts&&NAV.route.pts.length){const e=NAV.route.pts[NAV.route.pts.length-1];if(e)d=Math.min(d,hav(here,{lat:M.v2lat(e[1]),lon:M.u2lon(e[0])})*1000)}return d};
+ // l'arrêt prévu, sinon un autre arrêt à faire tout proche (livré dans le désordre)
+ if(!s||s.arr!=null||dOf(s)>150){const alt=S.order.map(byId).filter(x=>x&&!x.dep&&x.status==='todo'&&x.arr==null&&x.lat!=null).map(x=>[x,hav(here,x)*1000]).sort((p,q)=>p[1]-q[1])[0];if(alt&&alt[1]<=60)s=alt[0];else if(!s||s.arr!=null)return}
+ const dm=dOf(s);
+ // arrivée : à moins de 40 m en roulant doucement, ou arrêté (moins de 6 km/h) pendant 6 s à moins de 150 m
+ if(kmh<6&&dm<=150){if(!AUTO.slowT||AUTO.slowId!==s.id){AUTO.slowT=Date.now();AUTO.slowId=s.id}}else AUTO.slowT=0;
+ if((dm<=40&&kmh<25)||(AUTO.slowT&&AUTO.slowId===s.id&&Date.now()-AUTO.slowT>=6000)){AUTO.slowT=0;if(S.view==='nav'&&NAV.target===s){navArrive();return}
   s.arr=nowMin();s.arrAuto=true;if(s.t0==null&&AUTO.id===s.id)s.t0=AUTO.t;save();sfx('arrive');if(S.view==='map')render()}}
+setInterval(()=>{try{if(HERE&&Date.now()-HERE.t<120000)autoTrack(HERE.lat,HERE.lon,AUTO.kmh||0,true)}catch(e){}},3000);
 /* GPS fluide : entre deux positions GPS (1 par seconde), la flèche avance sur le tracé à ta vitesse, 60 fois par seconde */
 function routePt(r,along){let lo=0,hi=r.cum.length-1;along=Math.max(0,Math.min(r.len,along));while(hi-lo>1){const m=(lo+hi)>>1;if(r.cum[m]<=along)lo=m;else hi=m}
  const a=r.pts[lo],b=r.pts[Math.min(lo+1,r.pts.length-1)],seg=(r.cum[lo+1]-r.cum[lo])||1,t=Math.max(0,Math.min(1,(along-r.cum[lo])/seg));return{u:a[0]+(b[0]-a[0])*t,v:a[1]+(b[1]-a[1])*t,h:Math.atan2(b[0]-a[0],-(b[1]-a[1]))*180/Math.PI}}
