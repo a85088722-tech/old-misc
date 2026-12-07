@@ -118,10 +118,10 @@ const STY = {
     txt: '#4e5661', halo: '#ffffff', place: '#262b31', route: '#1a84ff', routeC: '#0c4f9e', done: '#a3a9b1' }
 };
 /* GPS « Couleur » : carte claire et douce, itinéraire bleu-violet ; et sa version de nuit */
-STY.couleur = { ...STY.jour, bg: '#eef0f3', 3: '#e8ebef', 4: '#e4e7ec', 2: '#d8eadc', 1: '#cfe4d4', 0: '#c4d9f2', 10: '#b2cdee', 11: '#c4d9f2', bld: '#e1e4ea', bldS: '#cdd2da', rail: '#b5bcc8',
+STY.couleur = { ...STY.jour, bg: '#eef0f3', 3: '#e8ebef', 4: '#e4e7ec', 2: '#d8eadc', 1: '#cfe4d4', 0: '#c4d9f2', 10: '#b2cdee', 11: '#c4d9f2', bld: '#e1e4ea', bldS: '#c3c9d3', bldR: '#f4f5f8', rail: '#b5bcc8',
   road: { 20: ['#d7dfee', '#9aa8c2'], 21: ['#e2e8f2', '#adb8cc'], 22: ['#ffffff', '#c6cdd9'], 23: ['#ffffff', '#ccd2dd'], 24: ['#ffffff', '#d3d8e1'], 25: ['#ffffff', '#d7dce4'], 26: ['#ffffff', '#dcdfe6'], 27: ['#e6e9ee', null], 28: ['#e3e6eb', null] },
   txt: '#4a5a72', place: '#0b1b33', route: '#1f5eff', routeC: '#0b3bb3', done: '#b5bcc8' };
-STY.couleurN = { ...STY.nuit, bg: '#0e1626', bld: '#172235', bldS: '#22304a', route: '#3d7bff', routeC: '#0b2a6e', done: '#4a5a72' };
+STY.couleurN = { ...STY.nuit, bg: '#0e1626', bld: '#172235', bldS: '#22304a', bldR: '#1e2d47', route: '#3d7bff', routeC: '#0b2a6e', done: '#4a5a72' };
 STY.sat = { bg: '#1c2024', bld: '#0000', bldS: '#0000', rail: '#ffffff55', 10: '#0000', 11: '#0000',
   road: { 20: ['#f7c35fdd', null], 21: ['#f7d27fcc', null], 22: ['#ffffffcc', null], 23: ['#ffffffb8', null], 24: ['#ffffffa8', null], 25: ['#ffffff90', null], 26: ['#ffffff70', null], 27: ['#ffffff50', null], 28: ['#ffffff45', null] },
   txt: '#ffffff', halo: '#000000b0', place: '#ffffff', route: '#1a84ff', routeC: '#0a3d7a', done: '#c9cdd3' };
@@ -313,8 +313,16 @@ class Carte {
           const k = tx + '_' + ty, info = META.btiles[k]; if (!info) continue;
           const t = this._tile(this.btiles, k, info); if (!t || !t.paths[5]) continue;
           ctx.setTransform(...this._mat(t.ox, t.oy)); ctx.globalAlpha = Math.min(1, (z - 15) * 2.5);
-          const bp = Array.isArray(t.paths[5]) ? t.paths[5] : [t.paths[5]]; ctx.fillStyle = st.bld; for (const q of bp) ctx.fill(q);
+          const bp = Array.isArray(t.paths[5]) ? t.paths[5] : [t.paths[5]];
+          if (this.tiltK && z >= 15.8) { // vue 3D : bâtiments en relief (murs puis toit décalés vers le haut de l'écran)
+            const m = this._mat(t.ox, t.oy), H = Math.min(14, 5 * 2 ** (z - 16)) * (this.dpr || 1);
+            ctx.fillStyle = st.bldS; for (const f of [.34, .67]) { ctx.setTransform(m[0], m[1], m[2], m[3], m[4], m[5] - H * f); for (const q of bp) ctx.fill(q); }
+            ctx.setTransform(m[0], m[1], m[2], m[3], m[4], m[5] - H); ctx.fillStyle = st.bldR || st.bld; for (const q of bp) ctx.fill(q);
+            if (z >= 16.3) { ctx.strokeStyle = st.bldS; ctx.lineWidth = 1 / s; for (const q of bp) ctx.stroke(q); }
+          } else {
+          ctx.fillStyle = st.bld; for (const q of bp) ctx.fill(q);
           if (z >= 16.3) { ctx.strokeStyle = st.bldS; ctx.lineWidth = 1 / s; for (const q of bp) ctx.stroke(q); }
+          }
           ctx.globalAlpha = 1;
         }
     }
@@ -821,6 +829,14 @@ class Routeur {
     }
     return null;
   }
+  snapH(u, v, h) { // en roulant : la rue qui va dans ton sens, pas celle que tu viens de quitter
+    const C = this.snapK(u, v, 5, 45); if (!C.length) return null; const rad = Math.PI / 180;
+    let best = null;
+    for (const c of C) { const pts = this.segPts(c.seg, 0), k = Math.max(1, Math.min(pts.length - 1, c.k || 1)), A = pts[k - 1], B = pts[k];
+      const br = Math.atan2(B[0] - A[0], -(B[1] - A[1])) / rad, df = Math.abs(((h - br + 540) % 360) - 180), dev = Math.min(df, 180 - df);
+      const sc = c.d + (dev > 55 ? 30 : dev > 30 ? 10 : 0); if (!best || sc < best.sc) best = { c, sc }; }
+    if (!best) return null; const r = { ...best.c }; delete r.f; delete r.along; return r.d <= 45 ? r : null;
+  }
   snapK(u, v, k, maxM) { // les k tronçons praticables les plus proches (un par tronçon)
     const x = u - this.OX, y = v - this.OY, C = 1024, best = new Map();
     if (!this.grid) return [];
@@ -846,7 +862,7 @@ class Routeur {
     return [...best.values()].sort((p, q) => p.d - q.d).slice(0, k);
   }
   _route1(a, b, o) {
-    const src = (o && o.src) || this.snap(a.u, a.v, a.avoidFast !== false, a.hint), tgt = (o && o.tgt) || this.snap(b.u, b.v, true, b.hint);
+    const src = (o && o.src) || (a.h != null && this.snapH(a.u, a.v, a.h)) || this.snap(a.u, a.v, a.avoidFast !== false, a.hint), tgt = (o && o.tgt) || this.snap(b.u, b.v, true, b.hint);
     if (!src || !tgt) return null;
     if (a.h != null) src.h = a.h;
     { const pts = this.segPts(tgt.seg, 0), k = Math.max(1, Math.min(pts.length - 1, tgt.k || 1)), A = pts[k - 1], B = pts[k];
@@ -1157,7 +1173,7 @@ async function offlineReady() {
   try { if (!window.caches) return false; const st = await regionStates(); return st._base && REG.home.every(id => st[id] === 'ok'); } catch (e) { return false; }
 }
 
-window.TMoteur = { getBuf, norm, ABR, nrmA, Carte, Routeur, Adresses, lon2u, lat2v, u2lon, v2lat, MPU, manText, downloadAll, offlineReady, loadMeta,
+window.TMoteur = { getBuf, gunzip, norm, ABR, nrmA, Carte, Routeur, Adresses, lon2u, lat2v, u2lon, v2lat, MPU, manText, downloadAll, offlineReady, loadMeta,
   downloadRegions, removeRegion, regionStates, regionOfPc, regionsOfPcs, regionAt, inMap, setHome, REG, CACHE,
   NATIVE, get meta() { return META; }, get regions() { return REG.list; }, get home() { return REG.home; } };
 })();

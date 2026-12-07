@@ -848,6 +848,9 @@ html:not([data-theme=light]) .runchip{background:var(--navy);color:#FFB36B}
 .kbb{position:fixed;left:0;right:0;bottom:0;z-index:60;display:flex;gap:6px;overflow-x:auto;padding:6px 8px;background:var(--card);border-top:1px solid var(--line);-webkit-overflow-scrolling:touch;scrollbar-width:none}.kbb::-webkit-scrollbar{display:none}
 .kbb button{flex:none;min-width:38px;height:38px;padding:0 12px;border-radius:9px;background:var(--card2);color:var(--ink);font:600 16px Inter,sans-serif}.kbb i{flex:none;width:1px;background:var(--line);margin:4px 2px}
 .repg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.repg button{min-height:72px;border-radius:14px;background:var(--card2);color:var(--ink);font-weight:600;font-size:15px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px}.repg button svg{color:var(--acc)}
+html #view .ncard .lanes{flex:0 0 calc(100% + 32px);margin:0 -16px;padding:8px 16px;background:#08142A;display:flex;justify-content:center;gap:6px}
+html #view .ncard .lanes span{width:38px;height:38px;border-radius:9px;display:grid;place-items:center;color:#5E6F8C;border:1.5px solid #22304A}
+html #view .ncard .lanes span.on{color:#fff;background:#1F5EFF;border-color:#1F5EFF}
 /* ===== GPS ===== */
 html #view .ncard{background:var(--navy);border-radius:18px;padding:14px 16px 0!important;gap:14px;box-shadow:0 4px 16px #0B1B3340;flex-wrap:wrap;overflow:hidden}
 html #view .ncard.arr{background:#0E3A8A}
@@ -973,6 +976,24 @@ function rbIcon(m){const a=((m.ang==null?0:m.ang)+360)%360,cx=12,cy=11.5,r=5.6,P
  const hd=Math.atan2(oy-ey,ox-ex),h1=[ox-2.6*Math.cos(hd-0.6),oy-2.6*Math.sin(hd-0.6)],h2=[ox-2.6*Math.cos(hd+0.6),oy-2.6*Math.sin(hd+0.6)];
  return `<svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="${cx}" cy="${cy}" r="${r}" stroke="#ffffff55" stroke-width="2"/><path d="M12 23V${by}" stroke="#fff" stroke-width="2.4"/><path d="${arc}" stroke="#fff" stroke-width="2.4"/><path d="M${ex} ${ey}L${ox} ${oy}M${h1[0]} ${h1[1]}L${ox} ${oy}L${h2[0]} ${h2[1]}" stroke="#fff" stroke-width="2.4"/><text x="${cx}" y="${cy+2.2}" fill="#fff" stroke="none" font-size="7" font-weight="800" text-anchor="middle" font-family="Manrope,sans-serif">${m.exit||''}</text></svg>`}
 const thenHtml=(r,m)=>{const n=r.man[NAV.idx+1];if(!n||n.at-m.at>350)return '';const t=n.type==='arrive'?'Arrivée':n.type==='rb'?`${ORDF(n.exit)} sortie`:(n.name||M.manText(n));return `<div class="then"><span>Puis</span>${manIcon(n)}<b>${esc(t)}</b></div>`};
+/* voies (flèches au sol d'OpenStreetMap) : quelle file prendre avant le carrefour */
+let LANEG=null;
+function lanesLoad(){if(LANEG||lanesLoad.p)return;lanesLoad.p=M.getBuf('lanes.json.gz').then(M.gunzip).then(b=>{const a=JSON.parse(new TextDecoder().decode(b)),g=new Map();for(const r of a){const k=Math.floor(r[0]/.002)+':'+Math.floor(r[1]/.003);(g.get(k)||g.set(k,[]).get(k)).push(r)}LANEG=g}).catch(()=>{lanesLoad.p=null})}
+function routeAt(r,al){let k=0;const c=r.cum;let lo=0,hi=c.length-2;while(lo<hi){const mid=(lo+hi+1)>>1;if(c[mid]<=al)lo=mid;else hi=mid-1}k=lo;const a=r.pts[k],b=r.pts[Math.min(k+1,r.pts.length-1)],t=Math.max(0,Math.min(1,(al-c[k])/((c[k+1]-c[k])||1)));return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]}
+function lanesFor(r,m){if(!LANEG||!m||m.type==='arrive'||m.type==='depart')return null;if(m._ln!==undefined)return m._ln;m._ln=null;
+ const J=routeAt(r,m.at),P0=routeAt(r,Math.max(0,m.at-15)),lat=M.v2lat(J[1]),lon=M.u2lon(J[0]),br=(Math.atan2(J[0]-P0[0],-(J[1]-P0[1]))*180/Math.PI+360)%360;
+ const ki=Math.floor(lat/.002),kj=Math.floor(lon/.003);let best=null;
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(const x of LANEG.get((ki+i)+':'+(kj+j))||[]){const d=hav({lat,lon},{lat:x[0],lon:x[1]})*1000;if(d>35)continue;const db=Math.abs(((x[2]-br+540)%360)-180);if(db>40)continue;const sc=d+db*.5;if(!best||sc<best.sc)best={x,sc}}
+ if(!best)return null;const L=best.x[3].split('|').map(l=>l.split(';').map(t=>t==='none'||t===''?'through':t.replace(/^merge_to_(left|right)$/,'through')));
+ const mod=m.mod||'',side=/gauche/.test(mod)?'left':/droite/.test(mod)?'right':'';let want;
+ if(m.type==='turn')want=/^slight/.test(mod)?['slight_'+side,side]:/^sharp/.test(mod)?['sharp_'+side,side]:[side];
+ else if(m.type==='uturn')want=['reverse','left'];else if(m.type==='continue'||m.type==='merge')want=['through'];
+ else if(m.type==='exit'||m.type==='ramp')want=side?['slight_'+side,side]:['through'];
+ else if(m.type==='rb')want=m.exit<=1?['right','slight_right','through']:m.exit===2?['through']:['left','slight_left','through'];else return null;
+ let ok=L.map(t=>t.some(x=>want.includes(x)));if(!ok.some(Boolean)&&m.type==='turn'&&/^slight/.test(mod)){ok=L.map(t=>t.includes('through'))}
+ if(!ok.some(Boolean)||ok.every(Boolean)&&L.length<2)return null;return m._ln={L,ok}}
+const LARW={through:'M12 21V5M7 10l5-5 5 5',left:'M16 21v-8a3 3 0 0 0-3-3H6M10 6l-4 4 4 4',right:'M8 21v-8a3 3 0 0 1 3-3h7M14 6l4 4-4 4',slight_left:'M14 21v-6L8 9M8 14V9h5',slight_right:'M10 21v-6l6-6M16 14V9h-5',sharp_left:'M15 21V9l-8 8M7 11v6h6',sharp_right:'M9 21V9l8 8M17 11v6h-6',reverse:'M15 21v-9a4 4 0 0 0-8 0v4M4 13l3 3 3-3'};
+function laneHtml(r,m,d){const x=d<700?lanesFor(r,m):null;if(!x)return '';return `<div class="lanes">${x.L.map((t,i)=>`<span class="${x.ok[i]?'on':''}"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${t.map(k=>LARW[k]?`<path d="${LARW[k]}"/>`:'').join('')}</svg></span>`).join('')}</div>`}
 const manIcon=m=>m.type==='turn'?ARW[m.mod]:m.type==='uturn'?ARW.uturn:m.type==='rb'?rbIcon(m):m.type==='arrive'?ARW.arrive:(m.type==='exit'||m.type==='ramp')&&m.mod&&ARW['slight-'+m.mod]?ARW['slight-'+m.mod]:ARW.droit;
 
 const M=TMoteur;
@@ -1191,7 +1212,7 @@ const say=t=>{if(S.mute)return;const c=sayCue(String(t||'')),w=c?sfx(c):0,go=()=
 const sayIos=t=>{try{if(!window.speechSynthesis)return;try{if(VAI.src){VAI.src.stop();VAI.src=null}}catch(e){}const u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';u.rate=1.03;const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.toLowerCase().startsWith('fr'));if(v)u.voice=v;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}};
 function prevPoint(stop){const i=stop.dep?S.order.length:S.order.indexOf(stop.id);for(let k=i-1;k>=0;k--){const s=byId(S.order[k]);if(s&&s.status!=='todo')return P(s)}return P(DEPOT)}
 function extOpen(stop,k){k=k||S.extNav;const u=k==='waze'?`https://waze.com/ul?ll=${stop.lat},${stop.lon}&navigate=yes`:k==='google'?`https://www.google.com/maps/dir/?api=1&destination=${stop.lat},${stop.lon}&travelmode=driving`:`maps://?daddr=${stop.lat},${stop.lon}&dirflg=d`;const a=document.createElement('a');a.href=u;a.rel='noopener';document.body.appendChild(a);a.click();a.remove()}
-function startNav(stop){
+function startNav(stop){try{lanesLoad()}catch(e){}
  if(!stop){S.view='map';return render()}
  /* guidage par Waze ou Plans (affichés sur CarPlay) : Casario garde l'ordre, les heures et Livré */
  if(S.extNav&&stop.lat!=null&&NAV.mode!=='sim'){if(NAV.mode)stopNav();NAV.target=null;if(!S.plan&&S.stops.length){S.running=true;planFreeze()}S.running=true;if(!stop.dep&&stop.status==='todo'&&stop.t0==null){stop.t0=nowMin();if(AUTO.id!==stop.id)autoArm(stop)}S.view='map';ov='';render();try{extOpen(stop)}catch(e){}return}
@@ -1241,15 +1262,25 @@ function stopSim(){clearInterval(NAV.timer);NAV.timer=null}
 function stopNav(){wakeOff();if(carte.dprMax===2&&!(document.getElementById('app')||{classList:{contains:()=>0}}).classList.contains('tilt')){carte.dprMax=3;carte._resize()}{const a=document.getElementById('app');if(a&&a.classList.contains('tilt')){carte.dprMax=3;a.classList.remove('tilt');carte._resize()}}carte.tiltK=0;NAV.views=false;stopSim();if(NAV.watch!=null&&navigator.geolocation)navigator.geolocation.clearWatch(NAV.watch);NAV.watch=null;NAV.mode=null;clearTimeout(NAV.wt);try{speechSynthesis.cancel()}catch(e){}carte.me=null}
 function navTick(pos,h,kmh,real){const r=NAV.route;if(!r)return;let snapD=0;
  if(real){ // accrocher la position GPS au tracé
-  let best=null;for(let k=Math.max(0,NAV.k-3);k<Math.min(r.pts.length-1,NAV.k+400);k++){const a=r.pts[k],b=r.pts[k+1],dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy,t=L2?Math.max(0,Math.min(1,((pos.u-a[0])*dx+(pos.v-a[1])*dy)/L2)):0,d=Math.hypot(pos.u-a[0]-t*dx,pos.v-a[1]-t*dy)*M.MPU;if(!best||d<best.d)best={d,k,al:r.cum[k]+t*(r.cum[k+1]-r.cum[k])}}
-  if(best){snapD=best.d;const bh=bearAt(r,best.al+5),wrong=h!=null&&kmh>12&&Math.abs(((h-bh+540)%360)-180)>100;if(best.d>32||(best.d>15&&wrong)){NAV.off++;if(NAV.off>=2&&(!NAV.lastRe||performance.now()-NAV.lastRe>5000)){NAV.lastRe=performance.now();NAV.off=0;say('Nouvel itinéraire');planNav({...pos,avoidFast:false,h:h},false,true);return}}else{NAV.off=0;NAV.k=best.k;NAV.along=Math.max(NAV.along-20,best.al)}}}
+  let best=null;const alMax=NAV.along+Math.max(150,(kmh||0)*4);for(let k=Math.max(0,NAV.k-3);k<Math.min(r.pts.length-1,NAV.k+400)&&r.cum[k]<=alMax;k++){const a=r.pts[k],b=r.pts[k+1],dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy,t=L2?Math.max(0,Math.min(1,((pos.u-a[0])*dx+(pos.v-a[1])*dy)/L2)):0,d=Math.hypot(pos.u-a[0]-t*dx,pos.v-a[1]-t*dy)*M.MPU;if(!best||d<best.d)best={d,k,al:r.cum[k]+t*(r.cum[k+1]-r.cum[k])}}
+  if(best){snapD=best.d;const bh=bearAt(r,best.al+5),wrong=h!=null&&kmh>12&&Math.abs(((h-bh+540)%360)-180)>100;const acc=(NAV.lastPos&&NAV.lastPos.acc)||10,thr=Math.max(22,Math.min(45,acc*1.2)),dev=h!=null?Math.abs(((h-bh+540)%360)-180):0,branch=h!=null&&kmh>8&&best.d>10&&dev>25;
+   if(best.d>thr||(best.d>12&&(wrong||branch))){NAV.off++;const need=best.d>thr*1.8||(branch&&dev>50&&best.d>18)?1:2;
+    if(NAV.off>=need&&(!NAV.lastRe||performance.now()-NAV.lastRe>3000)){NAV.lastRe=performance.now();NAV.off=0;
+     // on recalcule depuis là où tu seras dans 1 s, dans ton sens de marche
+     const L=h!=null?Math.min(25,(kmh||0)/3.6)/M.MPU:0,from=h!=null?{u:pos.u+Math.sin(h*Math.PI/180)*L,v:pos.v-Math.cos(h*Math.PI/180)*L,avoidFast:false,h}:{...pos,avoidFast:false};
+     say('Nouvel itinéraire');planNav(from,false,true);if(!NAV.route)planNav({...pos,avoidFast:false},false,true);return}}else{NAV.off=0;NAV.k=best.k;NAV.along=Math.max(NAV.along-20,best.al)}}}
  NAV.pos=pos;NAV.kmh=kmh;if(h!=null){let d=((h-NAV.hs+540)%360)-180;NAV.hs=(NAV.hs+d*(real?.5:.35)+360)%360}
  while(NAV.idx<r.man.length-1&&r.man[NAV.idx].at<=NAV.along+3)NAV.idx++;
  const m=r.man[NAV.idx],d=m.at-NAV.along,sp=NAV.spoken,key=NAV.idx;
  if(m.type==='arrive'){if(d<=180&&d>40&&!sp[key+'m']){sp[key+'m']=1;say(`Votre arrêt est dans ${Math.min(150,Math.max(50,Math.round(d/50)*50))} mètres${r.side?', sur votre '+r.side:''}`)}if(d<=22&&!NAV.arrived)navArrive()}
- else{if(d<=650&&d>350&&kmh>60&&!sp[key+'f']){sp[key+'f']=1;say(`Dans ${Math.round(d/100)*100} mètres, ${M.manText(m)}`)}
-  if(d<=220&&d>55&&!sp[key+'m']){sp[key+'m']=1;say(`Dans ${Math.round(d/50)*50||50} mètres, ${M.manText(m)}`)}
-  if(d<=45&&!sp[key+'n']){sp[key+'n']=1;sp[key+'m']=1;say(M.manText(m))}}
+ else{/* annonces calées sur la vitesse : ~28 s, ~12 s et ~3,5 s avant ; « puis » quand la suivante arrive juste après */
+  const v=Math.max(kmh||0,18)/3.6,farD=Math.min(700,Math.max(350,v*28)),midD=Math.max(120,Math.min(400,v*12)),nowD=Math.max(30,Math.min(90,v*3.5));
+  const snapM=x=>[50,100,150,200,400,500,600,700].reduce((a,b)=>Math.abs(b-x)<Math.abs(a-x)?b:a);
+  const nx=r.man[NAV.idx+1],then=nx&&nx.type!=='arrive'&&nx.type!=='continue'&&nx.at-m.at<150?`. Puis, ${M.manText(nx)}`:'',plain=m.type==='continue';
+  const gap=performance.now()-(NAV.saidT||0)>6000; // pas deux annonces de la même manœuvre en moins de 6 s
+  if(!plain&&d<=farD+30&&d>midD+80&&kmh>45&&!sp[key+'f']){sp[key+'f']=1;NAV.saidT=performance.now();say(`Dans ${snapM(d)} mètres, ${M.manText(m)}`)}
+  if(!plain&&d<=midD&&d>nowD+25&&!sp[key+'m']&&(gap||!sp[key+'f'])){sp[key+'m']=1;NAV.saidT=performance.now();say(`Dans ${snapM(d)} mètres, ${M.manText(m)}${then}`)}
+  if(d<=nowD&&!sp[key+'n']&&!(plain&&!m.name)){sp[key+'n']=1;sp[key+'m']=1;NAV.saidT=performance.now();say(M.manText(m)+then);if(then){sp[(key+1)+'f']=1;sp[(key+1)+'m']=1}}}
  if(real){NAV.fixT=performance.now();NAV.fixAlong=NAV.along;NAV.fixKmh=kmh||0;NAV.onRoute=snapD<=30;startSmooth();navDom();return}
  carte.me={u:pos.u,v:pos.v,h:NAV.hs,nav:true,acc:0};
  follow(false);navDom()}
@@ -1306,7 +1337,7 @@ function follow(jump){carte.style=navStyle();carte.allowRotate=true;tiltDom();
  carte.setCamera({u:NAV.pos.u,v:NAV.pos.v,z:jump?z:carte.z+(z-carte.z)*.05,rot:S.navView==='north'?0:-NAV.hs*Math.PI/180},jump?450:0)}
 /* vues de la carte pendant le GPS : 3D, 2D cap en haut, 2D nord en haut, vue d'ensemble + zoom + jour/nuit */
 const NAVVIEWS=[['3d','3D','Perspective, la route devant toi'],['2d','2D','Ta direction toujours vers le haut'],['north','Nord','Le nord toujours en haut'],['over','Ensemble','Tout le trajet jusqu’à l’arrêt']];
-function navZ(kmh){const z=kmh>75?15.6:kmh>45?16.4:17.1;return z+({proche:.8,loin:-1.1}[S.navZoom]||0)+(S.navView==='3d'?.6:0)}
+function navZ(kmh){let z=kmh>75?15.6:kmh>45?16.4:17.1;{const r=NAV.route,m=r&&r.man[NAV.idx];if(m&&m.type!=='arrive'&&m.type!=='continue'){const d=m.at-(NAV.along||0);if(d<160&&d>-10&&kmh<60)z+=.5}}return z+({proche:.8,loin:-1.1}[S.navZoom]||0)+(S.navView==='3d'?.6:0)}
 function navAnchor(){if(S.drive){const b=document.querySelector('.dv-bot'),H=carte.H||844,bh=b?b.offsetHeight+20:280;const y=Math.min(.8,(H-bh-(S.navView==='3d'?70:120))/H);return [.5,S.navView==='3d'?y:Math.min(y,.6)]}const H=carte.H||innerHeight,c=document.getElementById('nvT'),sh=document.getElementById('nvSh');
  const top=c?c.getBoundingClientRect().bottom+10:150,bot=sh?sh.getBoundingClientRect().top-70:H*.65;
  if(bot-top<120)return [.5,S.navView==='3d'?.85:.5];const y=top+(bot-top)*(S.navView==='3d'?.62:.5);
@@ -1343,7 +1374,7 @@ function navDom(){if(S.view!=='nav')return;const r=NAV.route,s=NAV.target;const 
  card.className='ncard'+(NAV.arrived?' arr':'');
  const street=m.type==='rb'?`${ORDF(m.exit)} sortie${m.name?' · '+m.name:''}`:m.type==='arrive'?(s.name+' · '+s.addr):(m.name||M.manText(m));
  card.innerHTML=NAV.arrived?`<div class="ti">${ARW.arrive}</div><div class="tx"><b style="font-size:24px">Arrivé</b><div class="s">${esc(s.name)} · ${esc(s.addr)}</div>${mini}</div>`
-  :`<div class="ti">${manIcon(m)}</div><div class="tx"><b>${fdist(d)}</b><div class="s">${esc(street)}</div>${mini}</div>${thenHtml(r,m)}`;
+  :`<div class="ti">${manIcon(m)}</div><div class="tx"><b>${fdist(d)}</b><div class="s">${esc(street)}</div>${mini}</div>${laneHtml(r,m,d)}${thenHtml(r,m)}`;
  document.getElementById('app').style.setProperty('--ct',card.offsetHeight+'px');
  const rest=Math.max(0,r.len-NAV.along),k=idxAt(r,NAV.along),tl=Math.max(0,r.tcum[r.tcum.length-1]-r.tcum[k])/60,now=new Date(),eta=now.getHours()*60+now.getMinutes()+tl;
  q('nvR').textContent=fmt(eta);{const p=planOf(s),e=q('nvP');if(e){if(p!=null&&!s.dep){const dd=Math.round((s.arr!=null?s.arr:eta)-p);e.innerHTML=dlHtml(dd,true)}else e.innerHTML=''}}{const e=q('nvD');if(e)e.textContent=`${Math.max(1,Math.round(tl))} min · ${fdist(rest)}`}
@@ -1949,6 +1980,7 @@ function packMan(t){t=t.trim().replace(/\.$/,'').replace(/ (sur|vers) .+$/,'');c
 function packFor(t){if(!packOn()||!PACK.ready||!t)return null;t=String(t).trim();let m,a,b;
  const EX={'Nouvel itinéraire':'reroute','Dernier arrêt terminé. Retour au dépôt':'retourdepot','Bienvenue au dépôt':'bienvenue','Place mémorisée':'place','Radar enregistré':'radarok','Ordre changé':'ordre','Adresse modifiée':'adresse','Point déplacé':'point','Route fermée sur ton trajet. Nouvel itinéraire.':'ferme','Je n\'ai rien entendu.':'rien','C\'est fait !':'fait'};
  if(EX[t])return [EX[t]];
+ if((m=t.match(/^Dans (\d+) mètres, (.+?)\. Puis, (.+)$/))&&PACK.buf['d'+m[1]]&&(a=packMan(m[2]))){b=packMan(m[3]);return b?['d'+m[1],a,'puis',b]:['d'+m[1],a]}
  if((m=t.match(/^Dans (\d+) mètres, (.+)$/))&&PACK.buf['d'+m[1]]&&(a=packMan(m[2])))return ['d'+m[1],a];
  if((m=t.match(/^Votre arrêt est dans (\d+) mètres(?:, sur votre (droite|gauche))?$/))&&PACK.buf['arr'+m[1]])return ['arr'+m[1]].concat(m[2]?['side-'+m[2]]:[]);
  if(/^Vous êtes arrivé(\.|$)/.test(t))return ['arrive'].concat(/à pied/.test(t)?['apied']:[]);
