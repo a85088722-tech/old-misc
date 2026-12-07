@@ -389,7 +389,7 @@ class Carte {
     const one = (u, v, t, fin) => {
       let [x, y] = this.toScreen(u, v), k = 1; if (proj) [x, y, k] = proj(x, y); else if (x < -30 || y < -50 || x > this.W + 30 || y > this.H + 30) return;
       const S = S0 * (proj ? Math.max(.75, k) * 1.1 : 1), R = S * .26, tail = S * .26;
-      const bg = fin ? '#ffffff' : t === 'feu' ? '#0b1b33' : '#f28c28', fg = fin ? '#b85c00' : t === 'feu' ? '#ffffff' : '#0b1b33';
+      const bg = fin ? '#ffffff' : t === 'feu' || t === 'police' ? '#0b1b33' : '#f28c28', fg = fin ? '#b85c00' : t === 'feu' || t === 'police' ? '#ffffff' : '#0b1b33';
       ctx.save(); ctx.translate(x, y);
       ctx.beginPath(); ctx.ellipse(0, 0, S * .16, S * .07, 0, 0, 7); ctx.fillStyle = '#0b1b3340'; ctx.fill(); // ombre au sol
       ctx.translate(0, -tail - S / 2);
@@ -402,6 +402,10 @@ class Carte {
       if (fin) { ctx.lineWidth = Math.max(1.5, S * .07); ctx.strokeStyle = '#f28c28'; ctx.save(); ctx.scale(.84, .84); ctx.translate(0, -S * .02); rr(S * .3); ctx.stroke(); ctx.restore(); }
       const g = S / 30; ctx.fillStyle = fg; ctx.strokeStyle = fg; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
       if (fin) { ctx.font = `700 ${Math.round(9.5 * g)}px Grotesk,Inter,system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('FIN', 0, .5 * g); }
+      else if (t === 'police') { // écusson
+        ctx.beginPath(); ctx.moveTo(0, -9 * g); ctx.lineTo(7.5 * g, -6 * g); ctx.lineTo(7.5 * g, 0); ctx.quadraticCurveTo(7 * g, 6.5 * g, 0, 9.5 * g); ctx.quadraticCurveTo(-7 * g, 6.5 * g, -7.5 * g, 0); ctx.lineTo(-7.5 * g, -6 * g); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#f28c28'; ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? 1.6 * g : 3.8 * g; ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a) * rr, Math.sin(a) * rr + .5 * g); } ctx.closePath(); ctx.fill();
+      }
       else if (t === 'feu') { // feu tricolore
         ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-4.5 * g, -9 * g, 9 * g, 18 * g, 3 * g) : ctx.rect(-4.5 * g, -9 * g, 9 * g, 18 * g); ctx.lineWidth = 1.8 * g; ctx.stroke();
         for (const [cy, c] of [[-5, '#ffffff'], [0, '#f28c28'], [5, '#ffffff']]) { ctx.beginPath(); ctx.arc(0, cy * g, 2 * g, 0, 7); ctx.fillStyle = c; ctx.fill(); }

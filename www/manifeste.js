@@ -274,13 +274,24 @@ class Manifeste {
   constructor(adr, zones) { this.adr = adr; this.zones = zones || (() => []); this.lecteur = new Lecteur(); this.reset(); this.onChange = null; }
   reset() { this.queue = []; this.busy = false; this.photos = 0; this.read = 0; this.times = []; this.items = new Map(); this.bad = []; this.lastMs = 0; }
   add(src) { this.photos++; this.queue.push(snapshot(src)); this._emit(); this._pump(); }
+  async addText(text) { // liste collée ou dictée : une adresse par ligne (nom et n° de colis gardés)
+    this.photos++; this._emit(); await this.adr.load(); const lines = String(text || '').split(/\n+/).map(l => l.trim()).filter(Boolean); let n = 0;
+    for (const line of lines) {
+      const c = cleanAddr(line); if (!c) continue; const sp = splitAddr(c.line, this.adr.cities); if (!sp) continue;
+      const at = line.indexOf(c.line.split(' ')[0]); const name = at > 0 ? line.slice(0, at).replace(/[\s,;:-]+$/, '').replace(/\b[A-Z0-9*]{9,}\b/g, '').trim() : '';
+      const parcel = (line.split(/\s+/).find(t => isParcel(t)) || '').toUpperCase();
+      this._merge({ street: sp.street, num: sp.num, pc: sp.pcs && sp.pcs.length === 1 ? sp.pcs[0] : null, pcs: sp.pcs, city: sp.city, name, parcel, raw: line }); n++;
+    }
+    if (!n) { this.queue.push({ text: String(text || '') }); this._pump(); return; }
+    this.read++; this._emit();
+  }
   async _pump() {
     if (this.busy) return; this.busy = true;
     try {
       await this.adr.load(); await this.lecteur.init();
       while (this.queue.length) {
         const c = this.queue.shift(), t0 = performance.now();
-        const text = await this.lecteur.read(c);
+        const text = c && c.text != null ? c.text : await this.lecteur.read(c);
         // codes postaux d'une autre province (« 5000 Namur », « 9000 Gent ») : on charge ses adresses avant de corriger
         if (M.regionsOfPcs && this.adr._add) { const pcs = [...text.matchAll(/(?:^|\D)([1-9]\d{3})\s+[A-Za-z\u00C0-\u00FF]{3,}/g)].map(m => m[1]); const miss = M.regionsOfPcs(pcs).filter(id => !this.adr.loaded.includes(id)); if (miss.length) await this.adr._add(miss); }
         const good = x => x.filter(e => !e.bad).length; let es = parseBordereau(text, this.adr.cities); const es2 = parse(text, this.adr.cities), es3 = parseTaches(text, this.adr.cities); if (good(es2) > good(es)) es = es2; if (good(es3) > good(es) || (good(es3) && good(es3) >= good(es) && es3.some(e => e.dn != null))) es = es3; this.lastText = text; for (const e of es) this._merge(e);
