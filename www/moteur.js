@@ -180,7 +180,7 @@ class Carte {
     const r = this.route, me = this.me, cams = typeof this.cams === 'function' ? this.cams() : this.cams;
     let ps = ''; for (const p of this.pins || []) ps += (p.id ?? '') + (p.fill || '') + (p.txt || '') + (p.cur ? 1 : 0) + Math.round(p.u) + ',' + Math.round(p.v) + ';';
     return [this.cx.toFixed(2), this.cy.toFixed(2), this.z.toFixed(3), this.rot.toFixed(4), this.W, this.H, this.dpr, this.style, this.sat ? 1 : 0, this.anchor[0], this.anchor[1], this.T ? 1 : 0,
-      this._oid(r), r ? [(r.active || []).length, (r.todo || []).length, (r.done || []).length].join('.') : '', this._oid(this.traffic), (this.traffic || []).length,
+      this._oid(this.nums), this._oid(r), r ? [(r.active || []).length, (r.todo || []).length, (r.done || []).length].join('.') : '', this._oid(this.traffic), (this.traffic || []).length,
       me ? [this.tiltK || 0, Math.round(me.u), Math.round(me.v), Math.round(me.h || 0), me.nav ? 1 : 0, Math.round(me.acc || 0)].join('.') : '', cams ? cams.length : 0, ps].join('|');
   }
   _resize() {
@@ -386,10 +386,26 @@ class Carte {
   /* vue 3D du GPS : mêmes épingles et radars, mais debout (calque au-dessus de la carte inclinée) */
   _marks() {
     const T = this.T;
-    if (!T) { this._cams(); this._pins(); return; }
+    if (!T) { this._nums(); this._cams(); this._pins(); return; }
     const ctx = this.octx; ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); ctx.clearRect(0, 0, T.OW, T.OH);
     const proj = (x, y) => { const p = T.m.transformPoint(new DOMPoint(x - T.ox, y - T.oy, 0, 1)), w = p.w || 1; return [T.L + T.ox + p.x / w, T.Tp + T.oy + p.y / w, 1.5 * Math.max(.55, Math.min(1.25, 1 / w))]; };
-    this._cams(ctx, proj); this._pins(ctx, proj);
+    this._nums(ctx, proj); this._cams(ctx, proj); this._pins(ctx, proj);
+  }
+  _nums(ctx0, proj) { // numéros des maisons autour de l'arrêt (le bon en bleu), debout même en 3D
+    const L = this.nums; if (!L || !L.length || this.z < 16.2) return;
+    const ctx = ctx0 || this.ctx, fs = this.z >= 17.5 ? 13 : 11, boxes = [];
+    const hit = (a, b, c, d) => { for (const q of boxes) if (a < q[2] && c > q[0] && b < q[3] && d > q[1]) return true; boxes.push([a, b, c, d]); return false; };
+    const order = L.slice().sort((a, b) => (b.t ? 1 : 0) - (a.t ? 1 : 0));
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const n of order) {
+      let [x, y] = this.toScreen(n.u, n.v), k = 1; if (proj) { [x, y, k] = proj(x, y); k = Math.min(1.2, k / 1.5); } else if (x < -20 || y < -20 || x > this.W + 20 || y > this.H + 20) continue;
+      const f = Math.round((n.t ? fs + 4 : fs) * (proj ? Math.max(.8, k) : 1)); ctx.font = `${n.t ? 700 : 600} ${f}px Grotesk, Inter, system-ui, sans-serif`;
+      const w = ctx.measureText(n.l).width + (n.t ? 14 : 6), h = f + (n.t ? 10 : 4);
+      if (hit(x - w / 2, y - h / 2, x + w / 2, y + h / 2) && !n.t) continue;
+      if (n.t) { ctx.fillStyle = '#1f5eff'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, y - h / 2, w, h, 7) : ctx.rect(x - w / 2, y - h / 2, w, h); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#ffffff'; ctx.fillText(n.l, x, y + .5); }
+      else { const night = /nuit|N$/.test(this.style || ''); ctx.lineWidth = 3; ctx.strokeStyle = night ? '#0e1626' : '#ffffff'; ctx.strokeText(n.l, x, y); ctx.fillStyle = night ? '#c3cddd' : '#4a5a72'; ctx.fillText(n.l, x, y); }
+    }
+    ctx.restore();
   }
   _cams(ctx0, proj) { // radars : badge carré façon panneau, avec queue vers le point exact (orange = fixe et tronçon, marine = feu rouge)
     const list = typeof this.cams === 'function' ? this.cams() : this.cams; if (!list || !list.length || this.z < 12.5) return;
