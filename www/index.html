@@ -2017,8 +2017,10 @@ function bilanData(){const ord=S.order.map(byId).filter(Boolean),done=ord.filter
  for(let i=1;i<done.length;i++){const a=done[i-1],b=done[i],act=b.at-a.at,plan=legT(a,b,a.at)+perStop(b),over=act-plan;if(act>90)continue;
   const k=(b.v||'')+'|'+Math.floor(b.at/60);if(over>0){by[k]=(by[k]||0)+over;if(!worst||over>worst.o)worst={o:over,s:b,st:b.arr!=null?b.at-b.arr:null}}}
  const bk=Object.entries(by).sort((a,b)=>b[1]-a[1])[0];
- if(bk&&bk[1]>=8){const[v,h]=bk[0].split('|'),ws=worst&&worst.s;ins.push({k:'lost',b:`${Math.round(bk[1])} min perdues${v?' à '+v:''}`,t:`Entre ${h} h et ${+h+1} h${ws&&(ws.v||'')===v&&Math.floor(ws.at/60)==h?`, surtout chez ${nmOf(ws)}${worst.st!=null?` (${Math.round(worst.st)} min sur place)`:''}`:''}.`})}
- let gain=null;for(let i=1;i<done.length;i++){const a=done[i-1],b=done[i];if(b.t0==null||b.arr==null||b.arr<=b.t0)continue;const g=legT(a,b,b.t0)-(b.arr-b.t0);if(g>=3&&(!gain||g>gain.g))gain={g,a,b}}
+ if(bk&&bk[1]>=8){const[v,h]=bk[0].split('|'),ws=worst&&worst.s,here=ws&&(ws.v||'')===v&&Math.floor(ws.at/60)==h;let why='';
+  if(here){const st=worst.st,road=st==null?null:st<=avg+2;why=road==null?`, surtout pour aller chez ${nmOf(ws)}`:road?`. Le temps s'est perdu sur la route avant ${nmOf(ws)}, pas chez le client (${Math.max(1,Math.round(st))} min sur place)`:`, surtout chez ${nmOf(ws)} : ${Math.round(st)} min sur place au lieu de ${Math.round(perStop(ws))}`}
+  ins.push({k:'lost',b:`${Math.round(bk[1])} min de plus que prévu${v?' vers '+v:''}`,t:`Entre ${h} h et ${+h+1} h${why}.`})}
+ let gain=null;for(let i=1;i<done.length;i++){const a=done[i-1],b=done[i];if(b.t0==null||b.arr==null||b.arr<=b.t0)continue;const pl=legT(a,b,b.t0),dr=b.arr-b.t0,g=pl-dr;/* un trajet 2 fois plus court que prévu = départ noté en retard, pas un vrai gain */if(dr<pl*.5||b.t0<a.at-1)continue;if(g>=3&&(!gain||g>gain.g))gain={g,a,b}}
  if(gain)ins.push({k:'gain',b:`Route plus rapide que prévu`,t:`${Math.round(gain.g)} min gagnées entre ${nmOf(gain.a)} et ${nmOf(gain.b)}.`});
  const slow=ord.map(s=>({s,e:clOf(s)})).filter(x=>x.e&&x.e.n>=2&&x.e.m>=avg+3).sort((a,b)=>b.e.m-a.e.m)[0];
  const tip=slow?`Chez ${nmOf(slow.s)}, tu passes en moyenne ${Math.round(slow.e.m)} min : c'est maintenant compté dans les heures prévues.`:'';
