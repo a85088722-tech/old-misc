@@ -834,6 +834,15 @@ html:not([data-theme=light]) .runchip{background:var(--navy);color:#FFB36B}
 .chip.play{width:40px;height:40px;padding:0;display:grid;place-items:center;color:var(--acc);flex:none}
 .acts .act{min-height:52px!important}.acts .a-ok{min-height:62px!important}
 .field .seg2,.field>div{flex-shrink:0}.field>span{flex:1 1 auto;min-width:0}
+.helph{margin:14px 4px 4px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);display:flex;align-items:center;gap:8px}.helph::after{content:'';flex:1;height:1px;background:var(--line)}
+.it .nb2.hp,.nb2.hp{background:transparent!important;color:var(--ink)!important;box-shadow:inset 0 0 0 2px var(--ink)!important;border-radius:8px;font-family:var(--fd);font-weight:700;width:34px;height:34px;display:grid;place-items:center;font-size:13px}
+.it.ok .nb2.hp,.it.ko .nb2.hp{opacity:.6}
+.hpg{display:grid;grid-template-columns:1fr;gap:8px}.hpg .chip{height:48px;display:flex;align-items:center;gap:10px;padding:0 14px;font-size:15px;color:var(--ink);justify-content:flex-start}.hpg .chip svg{color:var(--acc);width:20px;height:20px}
+.hpr{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}.hpr:first-child{border-top:0}
+.hpk .hpx{box-shadow:inset 0 0 0 2px #F28C28}
+.cta[disabled],.btn[disabled]{opacity:.45}
+.page .btn:not(.ghost):not(.sec){background:var(--acc);box-shadow:none}
+.btn.ghost,:root[data-theme=light] .btn.ghost{color:var(--ink);background:transparent;box-shadow:inset 0 0 0 2px var(--line);border:0;min-height:50px;font-weight:600}
 /* ===== GPS ===== */
 html #view .ncard{background:var(--navy);border-radius:18px;padding:14px 16px 0!important;gap:14px;box-shadow:0 4px 16px #0B1B3340;flex-wrap:wrap;overflow:hidden}
 html #view .ncard.arr{background:#0E3A8A}
@@ -1126,6 +1135,9 @@ function scheduleRaw(){ensureMatrix();let t=toMin(S.start),p=DEPOT,km=0,pd=0,fir
   S.eta[id]=t;if(OW(s)&&(t<OW(s)[0]||t>OW(s)[1]))S.warn[id]=1;t+=perStop(s);p=s}
  if(S.retDep!==false){km+=tkm(p,DEPOT);t+=legT(p,DEPOT,t)}if(!pd&&pauseOn()&&t>=toMin(S.pause.at)&&S.order.length){S.pauseAt=t;t+=+S.pause.dur||30}S.km=km;S.dur=w+(S.retDep!==false&&p!==DEPOT?legT(p,DEPOT):0)+(pd||(pauseOn()&&S.pauseAt!=null)?(+S.pause.dur||30):0);S.end=t}
 const num=id=>S.order.indexOf(id)+1;
+/* aide à un collègue : ses arrêts portent son initiale (A1, A2…) */
+const helpIni=n=>(String(n||'C').trim()[0]||'C').toUpperCase();
+const lab=s=>{if(!s||!s.help)return String(num(s&&s.id));const L=S.order.map(byId).filter(x=>x&&x.help===s.help);return helpIni(s.help)+(L.indexOf(s)+1)};
 const nextTodo=()=>S.order.map(byId).find(s=>s&&s.status==='todo');
 if(!S.order.length)optimize();
 
@@ -1138,8 +1150,9 @@ function pinsFor(){const cur=S.running?nextTodo():null;const pins=[{depot:1,u:P(
  S.order.forEach((id,i)=>{const s=byId(id);if(!s)return;let fill='#0b1b33',st=OW(s)?'#f28c28':'#1f5eff',tx='#fff';
   if(S.cb&&OW(s))st='#f0e442';
   if(s.status==='ok'){fill=S.cb?'#0b5d91':'#3a5a8c';st=S.cb?'#56b4e9':'#9fb4d6'}else if(s.status==='ko'){fill=S.cb?'#8a3a78':'#9a5200';st=S.cb?'#cc79a7':'#ff9500'}
+  if(s.help&&s.status==='todo'){fill='#ffffff';st='#0b1b33';tx='#0b1b33'}
   const isCur=cur&&cur.id===id;if(isCur){fill='#1f5eff';st='#ffffff';tx='#ffffff'}
-  const p=P(s);pins.push({id,u:p.u,v:p.v,label:s.status==='ok'?(i+1)+'✓':s.status==='ko'?(i+1)+'✕':String(i+1),fill,stroke:st,txt:tx,cur:isCur})});
+  const L=s.help?lab(s):String(i+1);const p=P(s);pins.push({id,u:p.u,v:p.v,label:s.status==='ok'?L+'✓':s.status==='ko'?L+'✕':L,fill,stroke:st,txt:tx,cur:isCur})});
  return pins}
 function mapOverview(){
  if(S.pick){carte.anchor=[.5,.5];carte.allowRotate=false;carte.redraw();return}
@@ -1322,9 +1335,9 @@ function chipsFor(s,full){let c=`<span class="chip ${OW(s)?'c-amb':''}">${esc(s.
  if(S.warn[s.id]&&s.status==='todo')c+=`<span class="chip c-ko">Hors créneau</span>`;
  return c}
 function viewMap(){if(S.pick&&byId(S.pick)){const s=byId(S.pick);return `<svg class="pickx" viewBox="0 0 24 24"><path d="M12 23s-8-7-8-13a8 8 0 0 1 16 0c0 6-8 13-8 13z" fill="#1a84ff" stroke="#fff" stroke-width="1.6"/><circle cx="12" cy="10" r="3" fill="#fff"/></svg><div class="pickbar"><b>Déplace la carte sous l'épingle</b><small>${esc(s.name||s.addr)} · ${esc(s.addr)}</small><div><button class="btn sec" data-ea="cancel" data-id="${s.id}">Annuler</button><button class="btn" data-ea="ok" data-id="${s.id}">Valider ici</button></div></div>`}else S.pick=null;const cur=S.running?nextTodo():null;const mode=MODES.find(m=>m[0]===S.mode)[1];
- let pz=S.pauseAt==null;const items=S.order.map(byId).filter(Boolean).map(s=>{const pzr=!pz&&S.eta[s.id]>S.pauseAt?(pz=true,`<div class="pausei"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><path d="M17 8h1a4 4 0 1 1 0 8h-1M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4zM6 2v2M10 2v2M14 2v2"/></svg> Pause ${+S.pause.dur||30} min · vers ${fmt(S.pauseAt)}</div>`):'';const st=s.status==='ok'?'ok':s.status==='ko'?'ko':cur&&cur.id===s.id?'cur':'';
-  const tags=(s.status==='ok'?`<span class="tag ok">✓ Livré${s.at!=null?' '+fmt(s.at):''}</span>`:s.status==='ko'?`<span class="tag ko">Échec</span>`:'')+(s.dn!=null?`<span class="tag">D${s.dn}</span>`:'')+(s.colis>1?`<span class="tag">${s.colis} colis</span>`:'')+(OW(s)?`<span class="tag amb">${fmt(OW(s)[0])}–${fmt(OW(s)[1])}</span>`:'')+(S.warn[s.id]&&s.status==='todo'?`<span class="tag ko">Hors créneau</span>`:'')+(near(byId(S.order[S.order.indexOf(s.id)-1]),s)?`<span class="tag walk">À pied · ${Math.max(10,Math.round(hav(byId(S.order[S.order.indexOf(s.id)-1]),s)*100)*10)} m</span>`:'')+(memOf(s)?`<span class="tag mem">${memOf(s).u!=null?'Place mémorisée':'Note'}</span>`:'')+clTag(s);
-  return pzr+`<button class="it ${st}" data-open="${s.id}"><span class="nb2" title="Arrêt ${num(s.id)}">${s.status==='ok'?'✓':s.status==='ko'?'✕':num(s.id)}</span><div><b>${esc(s.name&&s.name!==s.addr?s.name:s.addr)}</b><div class="ad">${esc(s.addr)}, ${esc(s.v)}</div><div class="meta">${tags}</div></div><span class="tm">${planOf(s)!=null?`${fmt(planOf(s))}${dlHtml(planDelta(s))}`:fmt(S.eta[s.id])}</span></button>`}).join('');
+ let pz=S.pauseAt==null;const hseen={};const items=S.order.map(byId).filter(Boolean).map(s=>{const pzr=!pz&&S.eta[s.id]>S.pauseAt?(pz=true,`<div class="pausei"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><path d="M17 8h1a4 4 0 1 1 0 8h-1M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4zM6 2v2M10 2v2M14 2v2"/></svg> Pause ${+S.pause.dur||30} min · vers ${fmt(S.pauseAt)}</div>`):'';const st=s.status==='ok'?'ok':s.status==='ko'?'ko':cur&&cur.id===s.id?'cur':'';
+  const hdr=s.help&&!hseen[s.help]?(hseen[s.help]=1,`<div class="helph">Pour ${esc(s.help)}</div>`):'';const tags=(s.status==='ok'?`<span class="tag ok">✓ Livré${s.at!=null?' '+fmt(s.at):''}</span>`:s.status==='ko'?`<span class="tag ko">Échec</span>`:'')+(s.dn!=null?`<span class="tag">D${s.dn}</span>`:'')+(s.colis>1?`<span class="tag">${s.colis} colis</span>`:'')+(OW(s)?`<span class="tag amb">${fmt(OW(s)[0])}–${fmt(OW(s)[1])}</span>`:'')+(S.warn[s.id]&&s.status==='todo'?`<span class="tag ko">Hors créneau</span>`:'')+(near(byId(S.order[S.order.indexOf(s.id)-1]),s)?`<span class="tag walk">À pied · ${Math.max(10,Math.round(hav(byId(S.order[S.order.indexOf(s.id)-1]),s)*100)*10)} m</span>`:'')+(memOf(s)?`<span class="tag mem">${memOf(s).u!=null?'Place mémorisée':'Note'}</span>`:'')+clTag(s);
+  return pzr+hdr+`<button class="it ${st}" data-open="${s.id}"><span class="nb2${s.help?' hp':''}" title="Arrêt ${lab(s)}">${s.status==='ok'?'✓':s.status==='ko'?'✕':lab(s)}</span><div><b>${esc(s.name&&s.name!==s.addr?s.name:s.addr)}</b><div class="ad">${esc(s.addr)}, ${esc(s.v)}</div><div class="meta">${tags}</div></div><span class="tm">${planOf(s)!=null?`${fmt(planOf(s))}${dlHtml(planDelta(s))}`:fmt(S.eta[s.id])}</span></button>`}).join('');
  const tdl=S.running?tourDelta():null;
  const left=S.order.map(byId).filter(s=>s&&s.status==='todo').length;
  const shH=S.sheet==='min'?'(150px + env(safe-area-inset-bottom))':S.sheet==='full'?'88%':'46%';
@@ -1377,7 +1390,7 @@ function viewIA(){return `<div class="page"><div class="ph"><button class="rbtn"
  <button class="btn" data-act="aisave">Enregistrer et tester</button><div id="aires" class="mut" style="margin-top:10px;text-align:center">${S.aiModel?`Modèle utilisé : ${esc(S.aiModel)}`:''}</div>
  ${aiOn()?`<button class="btn sec" style="color:#ffb547" data-act="aioff">Désactiver la recherche IA</button>`:''}
  <div class="box" style="padding:4px 16px 14px;font-size:14px;line-height:1.5;margin-top:22px"><p><b>Où trouver la clé ?</b> Sur aistudio.google.com → « Get API key » → « Create API key ». L'app essaie d'abord l'API Gemini, puis Vertex AI si besoin.</p><p>La clé reste uniquement dans ce téléphone : elle n'est pas dans le code de l'app et personne d'autre ne la voit. Si tu installes Casario sur le téléphone d'un chauffeur, il faudra la saisir aussi chez lui.</p></div></div>`}
-function keepSet(){const K={};for(const k of ['cb','hist','zones','mode','mapStyle','mute','veh','perRow','depot','theme','aiKey','aiModel','aiKind','aiUrl','plate','start','per','v3','sheet','navDark','acct','radars','spAlert','spTol','radOn','retDep','drive','mem','avoid','pause','sideOn','radImp','navView','navZoom','navLight','ttKey','ttOn','book','cal2','lrn','ai','bil','autoEt','turnPen'])if(S[k]!==undefined)K[k]=S[k];return K}
+function keepSet(){const K={};for(const k of ['helpLast','cb','hist','zones','mode','mapStyle','mute','veh','perRow','depot','theme','aiKey','aiModel','aiKind','aiUrl','plate','start','per','v3','sheet','navDark','acct','radars','spAlert','spTol','radOn','retDep','drive','mem','avoid','pause','sideOn','radImp','navView','navZoom','navLight','ttKey','ttOn','book','cal2','lrn','ai','bil','autoEt','turnPen'])if(S[k]!==undefined)K[k]=S[k];return K}
 const nowHM=()=>{const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
 function punch(){if(!S.punch||S.punch.day!==TODAY)S.punch={day:TODAY};return S.punch}
 const PT=[['triage','Début du triage','Tri des colis au dépôt'],['charge','Début du chargement','Chargement de la camionnette'],['depart','Départ de la tournée','Sert d\'heure de départ pour calculer la tournée'],['retour','Retour au dépôt','Fin réelle de la journée']];
@@ -1542,9 +1555,9 @@ async function mfCamera(){const box=$('#mfCam'),b=$('#mfCamB');if(CAP){CAP.stop(
 function mfLoadImg(src){return new Promise((ok,ko)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=ko;im.src=src})}
 function mfApply(replace){const items=MF.list();if(!items.length)return;
  const type=n=>/pharma/i.test(n)?'Pharmacie':/repos|cabinet|clinique|h[oô]pital|centre|m[ée]dical|cbmi|sprl|\bsrl\b|\bsa\b|\bbv\b|soci[ée]t[ée]|entreprise|garage/i.test(n)?'Entreprise':/boulang|boucher|magasin|shop|restaurant|caf[ée]|librairie|commerce/i.test(n)?'Commerce':'Particulier';
- const add=items.map(it=>({id:S.nid++,name:it.name||it.addr,type:type(it.name||''),addr:it.addr,cp:it.cp,v:it.v,lat:it.lat,lon:it.lon,colis:it.colis,parcels:[...it.parcels],dn:it.dn??null,win:it.win||null,open:null,note:'',place:'',status:'todo',liv:0}));
+ if(S.help&&!S.help.end)replace=false;const add=items.map(it=>({help:S.help&&!S.help.end?S.help.name:undefined,id:S.nid++,name:it.name||it.addr,type:type(it.name||''),addr:it.addr,cp:it.cp,v:it.v,lat:it.lat,lon:it.lon,colis:it.colis,parcels:[...it.parcels],dn:it.dn??null,win:it.win||null,open:null,note:'',place:'',status:'todo',liv:0}));
  if(replace){S.stops=add;S.order=[];S.running=false;S.loaded={};S.pin=null;S.rev=false}else{S.stops.push(...add)}
- MX=null;LEGS={};S.day=TODAY;if(CAP){CAP.stop();CAP=null}MF.reset();optimize();S.view='map';userMoved=false;render()}
+ MX=null;LEGS={};S.day=TODAY;if(CAP){CAP.stop();CAP=null}MF.reset();optimize();S.view=S.help&&!S.help.end?'aide':'map';userMoved=false;render()}
 /* ---------- scan d'un colis ---------- */
 const pnorm=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 function findParcel(code){const c=pnorm(code);if(c.length<6)return null;for(const s of S.stops)for(const p of s.parcels||[]){const q=pnorm(p);if(q===c||(c.length>=8&&(q.endsWith(c)||c.endsWith(q))))return{s,p}}return null}
@@ -1615,7 +1628,7 @@ function menu(){const z=S.zones.length;return `<div class="menu" data-close="1">
  ${S.acct?`<button class="mi" data-go="compte"><span class="acav">${esc((S.acct.prenom[0]||'')+(S.acct.nom?S.acct.nom[0]:'')).toUpperCase()}</span><span><b style="display:block">${esc(S.acct.prenom+' '+(S.acct.nom||''))}</b><small class="mut" style="font-weight:500">Mon compte</small></span></button>`:''}
  <div class="mh">Tournée</div>
  <button class="mi" data-go="pointage">${ic.clock} Pointage<span class="r">${esc(S.plate||'')}</span></button><button class="mi" data-go="manifest">${ic.doc} Scanner le manifeste</button><button class="mi" data-go="scan">${ic.bar} Scanner un colis</button><button class="mi" data-go="load">${ic.box} Ordre de chargement</button><button class="mi" data-act="reopt">${ic.swap} Recalculer l'ordre</button>
- <button class="mi" data-go="bilan">${AI_IC.chart} Bilan du jour</button><button class="mi" data-act="finish">${ic.ok} Terminer la tournée</button><button class="mi" data-act="reset" style="color:#ffb547">${ic.x} Nouvelle tournée</button>
+ <button class="mi" data-go="aide">${HELP_IC} Aider un collègue${S.help&&!S.help.end?`<span class="r">${esc(S.help.name)}</span>`:''}</button><button class="mi" data-go="bilan">${AI_IC.chart} Bilan du jour</button><button class="mi" data-act="finish">${ic.ok} Terminer la tournée</button><button class="mi" data-act="reset" style="color:#ffb547">${ic.x} Nouvelle tournée</button>
  <div class="mh">Réglages</div>
  <button class="mi" data-go="assist">${AI_IC.spark.replace('width="14" height="14"','width="22" height="22"')} Assistant IA<span class="r">${aiCount()}</span></button><button class="mi" data-go="carnet"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z"/><circle cx="12" cy="10" r="2.5"/><path d="M8.5 16c.8-1.6 2-2.4 3.5-2.4s2.7.8 3.5 2.4"/></svg> Carnet d'adresses<span class="r">${Object.keys(S.book||{}).length} client${Object.keys(S.book||{}).length>1?'s':''}</span></button><button class="mi" data-go="depot">${ic.home} Dépôt<span class="r">${esc(DEPOT.addr)}</span></button><button class="mi" data-go="zone">${ic.zone} Ma zone<span class="r">${z} code${z>1?'s postaux':' postal'}</span></button><button class="mi" data-go="veh">${ic.box} Véhicule<span class="r">${VEH[S.veh.t][0]}</span></button><button class="mi" data-go="options">${ic.sliders} Options de calcul</button><button class="mi" data-go="vitesse">${camIc.replace('<svg ','<svg width="22" height="22" ')} Trafic, vitesse et radars<span class="r">${S.ttOn&&S.ttKey?'Trafic en direct':S.spAlert!==false?'Alerte':'Off'}</span></button><button class="mi" data-go="avoid">${noIc} Rues et adresses<span class="r">${(S.avoid||[]).length+Object.keys(S.mem||{}).length||''}</span></button><button class="mi" data-go="ia">${ic.spark} Recherche IA<span class="r">${aiOn()?'Activée':'Désactivée'}</span></button><button class="mi" data-act="cbtoggle">${ic.eye} Couleurs daltoniens<span class="r">${S.cb?'Activées':'Non'}</span></button><button class="mi" data-act="thmcycle">${ic.sun} Apparence<span class="r">${{auto:'Automatique',clair:'Clair',sombre:'Sombre'}[S.theme]}</span></button>
  <button class="mi" data-go="carte" id="offmi">${ic.dl}<span style="flex:1">${offLabel()}</span></button>
@@ -1627,7 +1640,7 @@ function render(){applyTheme();{const vw=document.getElementById('view');if(vw)v
  if(v!=='nav'&&NAV.mode)stopNav();
  if(v!=='manifest'&&CAP){CAP.stop();CAP=null}if(v!=='scan'&&SCN){SCN.stop();SCN=null}
  const _same=v===lastView,_sc=_same?[...document.querySelectorAll('#view .list,#view .page,#ovl .panel')].map(e=>e.scrollTop):null,_ovSame=ov===render._ov;render._ov=ov;
- $('#view').innerHTML=v==='nav'?viewNav():viewMap()+(v==='options'?viewOptions():v==='zone'?viewZone():v==='carte'?viewCarte():v==='history'?viewHist():v==='veh'?viewVeh():v==='load'?viewLoad():v==='manifest'?viewManifest():v==='scan'?viewScan():v==='depot'?viewDepot():v==='pointage'?viewPointage():v==='ia'?viewIA():v==='compte'?viewCompte():v==='vitesse'?viewVitesse():v==='avoid'?viewAvoid():v==='carnet'?viewCarnet():v==='assist'?viewAssist():v==='bilan'?viewBilan():'');
+ $('#view').innerHTML=v==='nav'?viewNav():viewMap()+(v==='options'?viewOptions():v==='zone'?viewZone():v==='carte'?viewCarte():v==='history'?viewHist():v==='veh'?viewVeh():v==='load'?viewLoad():v==='manifest'?viewManifest():v==='scan'?viewScan():v==='depot'?viewDepot():v==='pointage'?viewPointage():v==='ia'?viewIA():v==='compte'?viewCompte():v==='vitesse'?viewVitesse():v==='avoid'?viewAvoid():v==='carnet'?viewCarnet():v==='assist'?viewAssist():v==='bilan'?viewBilan():v==='aide'?viewAide():'');
  if(v==='manifest')mfUpdate();
  $('#ovl').innerHTML=ov+(toast||'');save();
  {const vw=$('#view'),ol=$('#ovl');vw.classList.toggle('still',_same);ol.classList.toggle('still',_ovSame);
@@ -1667,7 +1680,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-act],[data
  if(t.dataset.thm){S.theme=t.dataset.thm;return render()}
  if(t.dataset.per){S.period=t.dataset.per;return render()}
  if(t.dataset.add!=null){const r=SUGG[+t.dataset.add];if(!r)return;
-  const s={id:S.nid++,name:r.addr,type:'Particulier',addr:r.addr,cp:r.cp,v:r.v,lat:r.lat,lon:r.lon,colis:1,open:null,note:'',place:'',status:'todo',liv:0};
+  const s={help:S.help&&!S.help.end?S.help.name:undefined,id:S.nid++,name:r.addr,type:'Particulier',addr:r.addr,cp:r.cp,v:r.v,lat:r.lat,lon:r.lon,colis:1,open:null,note:'',place:'',status:'todo',liv:0};
   S.stops.push(s);S.order.push(s.id);S.day=TODAY;loadMsg=GRAPH?'Calcul des temps de route…':loadMsg;render();setTimeout(()=>{optimize();loadMsg='';render()},30);return}
  const a=t.dataset.act,id=+t.dataset.id,s=id?byId(id):null;if(id===-1&&a!=='depok')return;
  if(a==='menu'){ov=menu();render()}
@@ -1726,6 +1739,12 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-act],[data
  else if(a==='applyopt'){const st=$('#st').value,p=+$('#per').value;if(st)S.start=st;if(p>0)S.per=p;optimize();LEGS={};S.view='map';render()}
  else if(a==='offline'){if(OFF.state==='dl'||OFF.state==='ok')return;if(!window.caches){OFF.state='err';ov=menu();return render()}OFF.state='dl';OFF.p=0;ov=menu();render();
   M.downloadAll(p=>{OFF.p=p;const el=$('#offmi span');if(el)el.innerHTML=offLabel()}).then(()=>{OFF.state='ok'}).catch(()=>{OFF.state='err'}).finally(()=>{const el=$('#offmi span');if(el)el.innerHTML=offLabel()})}
+ else if(a==='helpgo'){const n=(document.getElementById('hpName').value||'').trim()||'Collègue';S.help={name:n,t0:nowMin(),km0:S.km||0};S.helpLast=n;return render()}
+ else if(a==='helpret'){S.retDep=t.dataset.v==='1';MX=null;LEGS={};return render()}
+ else if(a==='helpopt'){userMoved=false;optimize();S.view='map';return render()}
+ else if(a==='helpaddr'){S.view='map';S.sheet='full';render();setTimeout(()=>{const i=document.getElementById('q');if(i)i.focus()},60);return}
+ else if(a==='helpend'){if(S.help){S.help.end=nowMin();S.help.km1=S.km||0}S.view='map';return render()}
+ else if(a==='helpshare'){return helpShare()}
  else if(a==='finish'){const st=S.stops;if(st.some(x=>x.status!=='todo')&&(!S.bil||S.bil.day!==TODAY))S.bil=bilanData();const l=st.reduce((x,s)=>x+(s.liv||0),0),r=st.reduce((x,s)=>x+(s.colis-(s.liv||0)),0);
   const P=S.punch||{};if(!P.retour){P.retour=nowHM()}S.hist.push({d:new Date().toISOString().slice(0,10),s:st.filter(s=>s.status==='ok').length,l,r,km:Math.round(S.km),plate:S.plate||'',pt:{...P}});
   const K=keepSet();S=fresh();Object.assign(S,K);S.punch=null;S.day=TODAY;LEGS={};optimize();S.view='history';ov='';render()}
@@ -2010,6 +2029,31 @@ async function vxOnline(q){const sys=`Tu es l'assistant vocal de Casario, l'app 
  return String(o.reponse||'Je n\'ai pas de réponse.').slice(0,400)}
 
 /* bilan de fin de journée */
+const HELP_IC='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 2.7-6 6-6 1.6 0 3 .6 4.1 1.6M16 13v6M13 16h6"/></svg>';
+function helpStops(){const n=S.help&&S.help.name;return n?S.order.map(byId).filter(x=>x&&x.help===n):[]}
+function viewAide(){const H=S.help,on=H&&!H.end,L=helpStops(),col=L.reduce((a,x)=>a+(x.colis||1),0);
+ const back=`<div class="ph"><button class="fab" style="margin:0;background:var(--card2)" data-go="map" aria-label="Retour">${ic.back}</button><h2>Aider un collègue</h2></div>`;
+ if(!on)return `<div class="page">${back}
+  <div class="box" style="padding:14px"><label for="hpName" class="mut" style="font-weight:600;font-size:13px">Collègue</label>
+  <input id="hpName" style="width:100%;margin-top:8px;height:46px;font-size:16px;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:0 12px;color:var(--ink)" placeholder="Son prénom" value="${esc(H&&H.end?'':(S.helpLast||''))}" autocomplete="off">
+  <div class="mut" style="margin-top:10px;font-size:14px">Tu ajoutes ses colis sur place, quand il te les donne. L'ordre part de là où tu es.</div></div>
+  <button class="btn" style="width:100%;margin-top:12px;min-height:54px;font-size:17px" data-act="helpgo">Commencer l'aide</button>
+  ${H&&H.end?`<div class="mut" style="margin-top:12px">Dernière aide : ${esc(H.name)}, ${helpStops().length} arrêts. Le détail est dans le bilan du jour.</div>`:''}</div>`;
+ return `<div class="page">${back}
+  <div class="box" style="padding:14px;display:flex;align-items:center;gap:10px"><span class="nb2 hp" style="flex:none">${esc(helpIni(H.name))}</span><div style="flex:1"><b>Aide à ${esc(H.name)}</b><div class="mut" style="font-size:13px">depuis ${fmt(H.t0)} · ${L.length} arrêt${L.length>1?'s':''} · ${col} colis</div></div></div>
+  <div class="mh" style="margin-top:14px">Ajouter ses colis</div>
+  <div class="hpg"><button class="chip" data-go="manifest">${ic.doc} Photos ou caméra du PDA</button><button class="chip" data-go="manifest">${ic.dl} Fichier JSON ou CSV</button><button class="chip" data-act="helpaddr">${ic.pin||ic.nav} Taper une adresse</button></div>
+  ${L.length?`<div class="box" style="padding:4px 14px;margin-top:12px">${L.map(x=>`<div class="hpr"><span class="nb2 hp">${x.status==='ok'?'✓':x.status==='ko'?'✕':lab(x)}</span><div style="flex:1;min-width:0"><b>${esc(x.name&&x.name!==x.addr?x.name:x.addr)}</b><div class="mut" style="font-size:13px">${esc(x.addr)}, ${esc(x.v)}${(x.colis||1)>1?' · '+x.colis+' colis':''}</div></div></div>`).join('')}</div>`:`<div class="mut" style="margin-top:12px">Aucun arrêt encore. Prends son PDA en photo ou utilise la caméra auto.</div>`}
+  <div class="field" style="margin-top:12px"><span>Après, je rentre au dépôt</span><div class="seg2"><button class="${S.retDep!==false?'on':''}" data-act="helpret" data-v="1">Oui</button><button class="${S.retDep===false?'on':''}" data-act="helpret" data-v="0">Non</button></div></div>
+  <button class="btn" style="width:100%;margin-top:12px;min-height:54px;font-size:17px" data-act="helpopt"${L.some(x=>x.status==='todo')?'':' disabled'}>Optimiser depuis ma position</button>
+  <button class="btn ghost" style="width:100%;margin-top:10px" data-act="helpend">Terminer l'aide</button></div>`}
+function helpData(){const H=S.help;if(!H)return null;const L=S.stops.filter(x=>x.help===H.name);if(!L.length)return null;
+ const ats=L.filter(x=>x.at!=null).map(x=>x.at),t1=H.end!=null?H.end:ats.length?Math.max(...ats):nowMin();
+ return{name:H.name,t0:H.t0,t1,dur:Math.max(0,t1-H.t0),n:L.length,ok:L.filter(x=>x.status==='ok').length,ko:L.filter(x=>x.status==='ko').length,colis:L.reduce((a,x)=>a+(x.colis||1),0),km:Math.max(0,Math.round((H.km1!=null?H.km1:S.km)-(H.km0||0))),
+  list:L.map(x=>({n:x.name&&x.name!==x.addr?x.name:x.addr,a:`${x.addr}, ${x.v}`,st:x.status,at:x.at}))}}
+function helpShare(){const B=S.bil&&S.bil.help?S.bil:{help:helpData()},h=B.help;if(!h)return;
+ const txt=`Salut ${h.name}, voici tes arrêts que j'ai faits :\n`+h.list.map(x=>`${x.st==='ok'?'Livré':x.st==='ko'?'Échec':'Pas fait'}${x.at!=null&&x.st!=='todo'?' '+fmt(x.at):''} · ${x.n} (${x.a})`).join('\n')+`\n${h.ok} livré${h.ok>1?'s':''} sur ${h.n}${h.ko?', '+h.ko+' échec'+(h.ko>1?'s':''):''}.`;
+ if(navigator.share)navigator.share({text:txt}).catch(()=>{});else if(navigator.clipboard)navigator.clipboard.writeText(txt).then(()=>{const e=document.getElementById('hpShM');if(e)e.textContent='Copié : colle-le dans WhatsApp ou SMS.'}).catch(()=>{})}
 function bilanData(){const ord=S.order.map(byId).filter(Boolean),done=ord.filter(s=>s.status!=='todo'&&s.at!=null).sort((a,b)=>a.at-b.at);
  const P=S.punch||{},t0=S.run0!=null?S.run0:P.depart?toMin(P.depart):toMin(S.start),end=P.retour?toMin(P.retour):nowMin();
  const sts=done.filter(s=>s.arr!=null&&s.at>=s.arr&&s.at-s.arr<45).map(s=>s.at-s.arr);const avg=sts.length?sts.reduce((a,b)=>a+b,0)/sts.length:perEff();
@@ -2024,7 +2068,7 @@ function bilanData(){const ord=S.order.map(byId).filter(Boolean),done=ord.filter
  if(gain)ins.push({k:'gain',b:`Route plus rapide que prévu`,t:`${Math.round(gain.g)} min gagnées entre ${nmOf(gain.a)} et ${nmOf(gain.b)}.`});
  const slow=ord.map(s=>({s,e:clOf(s)})).filter(x=>x.e&&x.e.n>=2&&x.e.m>=avg+3).sort((a,b)=>b.e.m-a.e.m)[0];
  const tip=slow?`Chez ${nmOf(slow.s)}, tu passes en moyenne ${Math.round(slow.e.m)} min : c'est maintenant compté dans les heures prévues.`:'';
- return{day:TODAY,end,end0:S.end0??null,ok:ord.filter(s=>s.status==='ok').length,ko:ord.filter(s=>s.status==='ko').length,n:ord.length,km:Math.round(S.km),avg,durT:Math.max(0,end-t0),ins,tip,ai:''}}
+ const own=ord.filter(s=>!s.help);return{help:helpData(),day:TODAY,end,end0:S.end0??null,ok:own.filter(s=>s.status==='ok').length,ko:own.filter(s=>s.status==='ko').length,n:own.length,km:Math.round(S.km),avg,durT:Math.max(0,end-t0),ins,tip,ai:''}}
 async function bilanConseil(){const B=S.bil;if(!B||!S.aiKey||!aiSet('online'))return;
  try{const sys=`Tu aides un livreur belge à mieux organiser sa tournée. À partir du bilan ci-dessous, donne UN conseil concret pour demain, en une phrase de moins de 30 mots, en français, sans formule de politesse. Réponds uniquement en JSON : {"conseil":"..."}`;
   const txt=await aiText(sys,`${B.ok} livrés sur ${B.n}, ${B.ko} échecs, ${B.km} km, ${dur(B.durT)} de tournée, ${Math.round(B.avg*10)/10} min en moyenne sur place. Retour ${fmt(B.end)}${B.end0!=null?', prévu '+fmt(B.end0):''}. ${B.ins.map(i=>i.b+' : '+i.t).join(' ')} ${B.tip}\n${tourCtx()}`,true);
@@ -2035,7 +2079,10 @@ function viewBilan(){const B=S.bil&&S.bil.day===TODAY?S.bil:S.stops.some(s=>s.st
  const ec=B.end0!=null?Math.round(B.end-B.end0):null;
  return `<div class="page">${back}${B.day!==TODAY?`<div class="mut" style="margin-bottom:8px">Dernière tournée enregistrée</div>`:''}
  <div class="bsum"><small>Retour au dépôt</small><b>${fmt(B.end)}</b><small>${ec!=null?`Prévu ${fmt(B.end0)} · ${Math.abs(ec)<2?'pile à l\'heure':ec>0?'écart de '+ec+' min':Math.abs(ec)+' min d\'avance'}`:'Heure prévue non disponible'}</small></div>
- <div class="bkp"><div><b>${B.ok} / ${B.n}</b><span>arrêts livrés${B.ko?' · '+B.ko+' échec'+(B.ko>1?'s':''):''}</span></div><div><b>${B.km} km</b><span>parcourus</span></div><div><b>${(()=>{const m=Math.floor(B.avg),sec=Math.round((B.avg-m)*60);return m+' min'+(sec>=5?' '+String(sec).padStart(2,'0'):'')})()}</b><span>moyenne sur place</span></div><div><b>${dur(B.durT)}</b><span>de tournée</span></div></div>
+ <div class="bkp"><div><b>${B.ok} / ${B.n}</b><span>${B.help?'arrêts de ma tournée':'arrêts livrés'}${B.ko?' · '+B.ko+' échec'+(B.ko>1?'s':''):''}</span></div><div><b>${B.km} km</b><span>parcourus</span></div><div><b>${(()=>{const m=Math.floor(B.avg),sec=Math.round((B.avg-m)*60);return m+' min'+(sec>=5?' '+String(sec).padStart(2,'0'):'')})()}</b><span>moyenne sur place</span></div><div><b>${dur(B.durT)}</b><span>de tournée</span></div></div>
+ ${B.help?(()=>{const h=B.help;return `<div class="bkp hpk"><div class="hpx"><b>+ ${h.n}</b><span>arrêts pour ${esc(h.name)}${h.ko?' · '+h.ko+' échec'+(h.ko>1?'s':''):''}</span></div><div><b>${h.colis} colis</b><span>repris à ${esc(h.name)}</span></div><div><b>${dur(h.dur)}</b><span>d'aide · ${fmt(h.t0)} → ${fmt(h.t1)}</span></div><div><b>${h.km} km</b><span>pendant l'aide</span></div></div>
+ <div class="box" style="padding:4px 14px;margin:10px 0"><div class="hpr" style="justify-content:space-between"><b>Aide à ${esc(h.name)}</b><span class="mut" style="font-size:13px">${h.ok} / ${h.n} livrés</span></div>${h.list.map(x=>`<div class="hpr" style="justify-content:space-between;gap:10px"><span style="flex:1;min-width:0">${esc(x.n)}</span><b style="font-size:14px;color:${x.st==='ok'?'var(--acc)':x.st==='ko'?'var(--ko)':'var(--mut)'}">${x.st==='ok'?'Livré'+(x.at!=null?' '+fmt(x.at):''):x.st==='ko'?'Échec':'Pas fait'}</b></div>`).join('')}</div>
+ <button class="btn ghost" style="width:100%;margin-bottom:10px" data-act="helpshare">Envoyer le résumé à ${esc(h.name)}</button><div class="mut" id="hpShM" style="font-size:13px;margin:-4px 0 8px"></div>`})():''}
  ${B.ins.map(i=>`<div class="bins"><span class="dot ${i.k}">${i.k==='lost'?AI_IC.clock:AI_IC.car}</span><div><b>${esc(i.b)}</b><span>${esc(i.t)}</span></div></div>`).join('')}
  ${B.ai||B.tip?`<div class="bins"><span class="dot tip">${AI_IC.spark.replace(/14/g,'17')}</span><div><b>Conseil pour demain</b><span>${esc(B.ai||B.tip)}</span></div></div>`:''}
  ${!B.ins.length&&!B.tip&&!B.ai?`<div class="mut" style="margin-top:6px">Rien d'anormal aujourd'hui. Les conseils apparaissent quand l'app a appris tes habitudes (« Début du trajet », « Arrivé », « Livré »).</div>`:''}
