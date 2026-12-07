@@ -1,4 +1,4 @@
-name: Fabriquer Casario.ipa
+name: build
 
 on:
   push:
@@ -53,15 +53,16 @@ jobs:
       - uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          name: Casario-ipa
+          name: out
           path: Casario.ipa
           retention-days: 1
 
-      - name: Publier dans « Releases »
+      - name: release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete derniere -y --cleanup-tag || true
-          gh release create derniere Casario.ipa \
-            --title "Casario — dernière version" \
-            --notes "Fabriquée le $(date '+%d/%m/%Y à %H:%M') (UTC) à partir de ${GITHUB_SHA::7}. Ouvre Casario.ipa avec AltStore ou SideStore pour l'installer."
+          cp Casario.ipa out.ipa
+          gh release create derniere out.ipa \
+            --title "build" \
+            --notes "${GITHUB_SHA::7}"
