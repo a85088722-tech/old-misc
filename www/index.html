@@ -895,6 +895,9 @@ html #view .simtag{border-radius:8px;background:var(--navy);color:#fff}
 html #view .nmore2 .et{background:#F0F2F5;color:var(--navy)}
 .n2 button{border-radius:14px;font-weight:600}
 .nmore{border-radius:14px}
+/* Sélection de texte : coupée partout, sauf champs de saisie et adresses (à copier) */
+*{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea,select,[contenteditable="true"],.ad,.sel{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 </style>
 </head>
 <body>
