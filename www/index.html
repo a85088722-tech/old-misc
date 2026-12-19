@@ -898,6 +898,15 @@ html #view .nmore2 .et{background:#F0F2F5;color:var(--navy)}
 /* Sélection de texte : coupée partout, sauf champs de saisie et adresses (à copier) */
 *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 input,textarea,select,[contenteditable="true"],.ad,.sel{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+/* v106 : liste des arrêts au style de l'aperçu (cartes séparées, thème clair) */
+html[data-theme=light] .sheet{background:#F2F4F8}
+html[data-theme=light] .list{padding-top:6px}
+html[data-theme=light] .list>.it{background:#fff;border:0;border-radius:14px;margin:0 12px 8px;width:calc(100% - 24px);box-shadow:0 1px 2px #0e1f3d0d}
+html[data-theme=light] .list>.it.cur{box-shadow:inset 0 0 0 2px #2F6BFF}
+html[data-theme=light] .list>.it b{color:#0E1F3D;font-weight:700}
+html[data-theme=light] .list>.it .nb2{background:#E9EEF6;color:#0E1F3D}
+html[data-theme=light] .list>.it.cur .nb2{background:#2F6BFF;color:#fff}
+html[data-theme=light] .list>.it .tm{color:#5B6B85}
 </style>
 </head>
 <body>
