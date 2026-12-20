@@ -907,6 +907,26 @@ html[data-theme=light] .list>.it b{color:#0E1F3D;font-weight:700}
 html[data-theme=light] .list>.it .nb2{background:#E9EEF6;color:#0E1F3D}
 html[data-theme=light] .list>.it.cur .nb2{background:#2F6BFF;color:#fff}
 html[data-theme=light] .list>.it .tm{color:#5B6B85}
+/* ===== v108 : finition visuelle (aperçu validé) — CSS seul ===== */
+@keyframes pxRise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes pxFade{from{opacity:0}to{opacity:1}}
+@keyframes pxPress{0%{transform:scale(1)}50%{transform:scale(.97)}100%{transform:scale(1)}}
+.tile,.box,.card,.z,.row{transition:transform .18s cubic-bezier(.2,.7,.2,1),background .25s,border-color .25s,box-shadow .25s}
+.box,.card,.z{box-shadow:0 1px 0 #ffffff0a inset,0 6px 18px -12px #000a}
+html:not([data-theme=light]) .box,html:not([data-theme=light]) .card{border:1px solid #ffffff0f}
+.box>.row:first-child,.box>div:first-child{animation:pxFade .4s ease both}
+.cta,.btn:not(.sec):not(.ghost){letter-spacing:-.01em}
+.cta:active,.btn:active,.nok:active,.n2 button:active,.nmore2 button:active{animation:pxPress .22s ease}
+.btn.sec,.btn.ghost,.n2 button{transition:transform .15s cubic-bezier(.2,.7,.2,1),background .2s}
+.sheet,.nsheet{transition:transform .45s cubic-bezier(.2,.8,.2,1),height .35s cubic-bezier(.2,.8,.2,1)}
+.toast{box-shadow:0 14px 34px -12px #000c}
+.chip,.id{letter-spacing:.01em}
+.panel{animation:pxRise .32s cubic-bezier(.2,.8,.2,1) both}
+.handle,.nhand i{transition:background .2s}
+.page .box{animation:pxRise .4s cubic-bezier(.2,.7,.2,1) both}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
 </style>
 </head>
 <body>
